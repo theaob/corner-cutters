@@ -7,6 +7,7 @@
 // while it loads, so nothing compiles its shaders or sends its meshes the first time it comes into sight mid-race.
 using CornerCutters.Core;
 using UnityEngine;
+using QualityLevel = CornerCutters.Core.QualityLevel;
 
 namespace CornerCutters.Game
 {
