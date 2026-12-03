@@ -41,6 +41,9 @@ import { achievementToast, hintToast } from './f1/screens/celebrate';
 import { listenForBack, pressBack } from './engine/backButton';
 import { newSeed } from './engine/rng';
 import { openCircuits, savedUnlocks, unlockCircuit } from './f1/unlocks';
+import { CAPTURE } from './f1/capture';
+import { REEL_TIMING, loadScript, showIndex, stepUrl, type ShowStep } from './f1/showreel';
+import { captionsOn, showCaption } from './f1/captions';
 import { PAYWALL, circuitsOpen, openShop, ownsChampionship } from './f1/purchase';
 import { loadRecords } from './f1/records';
 import type { RaceOptions } from './f1/race';
@@ -79,7 +82,14 @@ const savedLayout = () => {
   const v = saved('settings', 'layout');
   return typeof v === 'string' ? v : null;
 };
-let layout: LayoutMode = startLayout(window.location.search, savedLayout());
+// (the capture build's showreel: the desktop layout in a landscape window, the handheld one in a portrait one, unless the address says)
+const showreel = CAPTURE && showIndex(window.location.search) !== undefined;
+let layout: LayoutMode = showreel && !/[?&](desktop|mobile)\b/.test(window.location.search) ? (window.innerWidth > window.innerHeight ? 'desktop' : 'handheld') : startLayout(window.location.search, savedLayout());
+if (showreel) {
+  document.documentElement.classList.add('showreel');
+  // (and all its motion, whatever the phone asks: access.ts)
+  applyMotion();
+}
 function applyLayout(): void {
   const desktop = layout === 'desktop';
   document.documentElement.classList.toggle('desktop', desktop);
@@ -211,26 +221,66 @@ let tuning: ReturnType<typeof mountTuning<typeof F1_TUNING>> | undefined;
  */
 async function route(): Promise<void> {
   const id = ++routeId;
+  // the capture build's showreel: the step the address is on (?show alone: the first), the next one's address
+  const showAt = CAPTURE ? showIndex(window.location.search) : undefined;
+  if (showAt !== undefined && !SCRIPT.length) SCRIPT = loadScript(captionsOn(window.location.search));
+  const showStep: ShowStep | undefined = showAt === undefined ? undefined : SCRIPT[showAt];
+  // (past the last step, or the address a step short of the right one: the menu, no showreel any more)
+  if (showAt !== undefined && !showStep) {
+    history.replaceState(null, '', stepUrl(window.location.href, 0, undefined));
+    location.reload();
+    return;
+  }
+  const showNext = () => navigate(stepUrl(window.location.href, showAt! + 1, SCRIPT[showAt! + 1]));
+  // (the address right for the step: ?show alone, or a circuit that isn't the step's)
+  if (showStep && stepUrl(window.location.href, showAt!, showStep) !== window.location.href) history.replaceState(null, '', stepUrl(window.location.href, showAt!, showStep));
   note(`screen ${window.location.search.replace(/^\?/, '') || 'menu'}`);
   // (a screen opening takes a moment: no freeze reported for it)
   expectBusy(5);
   // the curtain down over the screen going (going to a race, with its loading card), then the screen closed behind it
   const params0 = new URLSearchParams(window.location.search);
   const going = params0.get('circuit') === DESIGNER_DRAFT_ID ? designerDraft() : layoutById(params0.get('circuit'));
-  await curtainDown(going ? { layout: going, line: raceLine(params0.get('mode')) } : undefined);
+  // (a showreel's model: the circuit as a turning 3D model on the card, nothing raced)
+  const model = showStep?.kind === 'model' ? layoutById(showStep.circuit ?? null) : undefined;
+  await curtainDown(going ? { layout: going, line: raceLine(params0.get('mode')) } : model ? { layout: model, line: '', hold: 0, glass: !!current && !!racingOn } : undefined);
   if (id !== routeId) return;
+  // (a showreel's model over a race: the race kept on behind the card, blurred, till the next race's is built)
+  const behind = !!model && !!current && !!racingOn;
   // (the screen going failing to close never keeps the next from opening: the curtain would stay down, the page black)
   try {
-    current?.close();
+    if (!behind) current?.close();
   } catch (e) {
     reportLater(e);
   }
-  current = undefined;
-  racingOn = undefined;
+  if (!behind) {
+    current = undefined;
+    racingOn = undefined;
+  }
   // (nothing held on one screen carries over to the next)
   controls.clearAll();
   releaseDeck(deck);
   const params = new URLSearchParams(window.location.search);
+  // a showreel's model: the card stays up for its seconds, then the next step
+  if (model && showStep) {
+    if (showStep.caption && captionsOn(window.location.search)) showCaption(showStep.caption, showStep.secs);
+    setTimeout(() => id === routeId && showNext(), showStep.secs * 1000);
+    return;
+  }
+  // a showreel's screen (the menu, the shop, ...): on for its seconds, then the next step
+  if (showStep?.kind === 'screen' && showStep.caption && captionsOn(window.location.search)) showCaption(showStep.caption, showStep.secs - 0.6);
+  if (showStep?.kind === 'screen') setTimeout(() => id === routeId && showNext(), showStep.secs * 1000);
+  // (and a screen longer than the picture, the shop: panned down from its top to its foot while it's up)
+  if (CAPTURE && showStep?.kind === 'screen') {
+    const began = performance.now();
+    const pan = (now: number) => {
+      const t = (now - began) / (showStep.secs * 1000);
+      if (id !== routeId || t >= 1) return;
+      const u = Math.max(0, Math.min(1, (t - 0.2) / 0.65));
+      screen.scrollTop = (screen.scrollHeight - screen.clientHeight) * u * u * (3 - 2 * u);
+      requestAnimationFrame(pan);
+    };
+    requestAnimationFrame(pan);
+  }
   // (a circuit straight from the track designer: ?circuit=designer-draft)
   const layout = params.get('circuit') === DESIGNER_DRAFT_ID ? designerDraft() : layoutById(params.get('circuit'));
   // (and a draft edited in the designer since it was last driven)
@@ -247,7 +297,7 @@ async function route(): Promise<void> {
     else if (mode === 'daily' && !layout) await showDailyScreen(id);
     else if (params.get('mode') === 'shop' && !layout) await showCarShopScreen(id);
     else if (!layout) await showMenu(id);
-    else await showRace(id, layout, mode);
+    else await showRace(id, layout, mode, showStep?.kind === 'race' ? { step: showStep, next: showNext } : undefined);
   } catch (e) {
     // (a screen that failed to open: the curtain lifted all the same, on whatever got up, rather than black for good;
     // a race that failed, back to the menu)
@@ -447,13 +497,17 @@ function menuScreen(): void {
 
 /** The circuits open for a Quick Race, a Time Attack or a Time Trial now (in the Google Play build, without the Championship bought: the first only). */
 const freeIds = FREE_LAYOUTS.map((l) => l.id);
-const openNow = () => circuitsOpen(ownsChampionship(), LAYOUTS[0].id, openCircuits(LAYOUTS.map((l) => l.id), savedUnlocks(), Object.keys(loadRecords().circuits), freeIds), freeIds);
+const openNow = () => CAPTURE ? new Set(LAYOUTS.map((l) => l.id)) : circuitsOpen(ownsChampionship(), LAYOUTS[0].id, openCircuits(LAYOUTS.map((l) => l.id), savedUnlocks(), Object.keys(loadRecords().circuits), freeIds), freeIds);
 /** A new player: never done (or skipped) the controls lap, and nothing played yet (no records, no season, nothing unlocked). */
-const needsControlsLap = () => saved('progress', 'onboarded') !== true && !Object.keys(loadRecords().circuits).length && !loadSeason() && !savedUnlocks().length;
+const needsControlsLap = () => !CAPTURE && saved('progress', 'onboarded') !== true && !Object.keys(loadRecords().circuits).length && !loadSeason() && !savedUnlocks().length;
 /** A circuit the Championship just unlocked (said on its screen once). */
 let justUnlocked: string | undefined;
 /** The Championship was just won (celebrated on its screen once). */
 let justWon = false;
+/** ms the showreel's title is up, started from its button, before the reel goes on by itself */
+const REEL_TITLE_MS = 2200;
+/** The capture build's showreel, built on first use. */
+let SCRIPT: ShowStep[] = [];
 
 /** The Championship screen: the season so far and the way on (the next round, a new season, or back to the menu). */
 async function showSeason(id: number): Promise<void> {
@@ -529,7 +583,7 @@ async function showCarShopScreen(id: number): Promise<void> {
   navigate(withCircuit(null));
 }
 
-async function showRace(id: number, layout: CircuitLayout, mode: GameMode | 'tutorial'): Promise<void> {
+async function showRace(id: number, layout: CircuitLayout, mode: GameMode | 'tutorial', show?: { step: ShowStep; next: () => void }): Promise<void> {
   racingOn = { circuit: layout.id, mode };
   // the Daily Challenge: today's circuit only (another, or yesterday's left open: to today's screen)
   const today = mode === 'daily' ? challengeOn(dayOf()) : undefined;
@@ -623,7 +677,15 @@ async function showRace(id: number, layout: CircuitLayout, mode: GameMode | 'tut
   if (resume) options = { ...options, resume };
   // (the pause screen's MAIN MENU: to the main menu from any mode; a designer's draft goes back to the designer)
   if (season || today) options = { ...options, toMenu: () => navigate(withCircuit(null)) };
-  const view: StandaloneView = await raceOn(layout, quit, options)({ host: screen, services, tuning, fit });
+  // (a showreel's race: that step's team and weather, the director's plan, and on to the next step when it's over)
+  if (show) {
+    const { step } = show;
+    options = {
+      ...options, team: teamById(step.team) ?? TEAMS[0], seat: 0, difficulty: NORMAL, weather: weatherById(step.weather) ?? DRY, qualifying: false, laps: 3, startTyres: undefined,
+      toMenu: show.next, show: { events: step.events ?? [], secs: step.secs, ceremonySecs: REEL_TIMING.ceremony, captions: captionsOn(window.location.search), caption: step.caption, shot: step.shot, start: step.start, flyover: step.flyover },
+    };
+  }
+  const view: StandaloneView = await raceOn(layout, show ? show.next : quit, options)({ host: screen, services, tuning, fit });
   if (id !== routeId) {
     view.dispose();
     return;
@@ -660,11 +722,15 @@ async function opening(): Promise<void> {
     return;
   }
   if (!params.has('circuit') && !params.has('mode') && !settingsResumePending()) {
+    // (the capture build's showreel: nothing drawn or heard until its START button, pressed once the screen is whole
+    // and the recorder running; then the title plays through by itself. ?debug keeps the plain tap)
+    const gated = showreel && !params.has('debug');
+    if (CAPTURE && gated) await (await import('./f1/screens/reelGate')).showReelGate();
     menuScreen();
     document.documentElement.classList.add('splash-up');
     // (the theme from the start: it sounds with the first tap)
     playMusic(THEME_MUSIC);
-    const splash = showSplash(screen, backdropCircuit(), controls);
+    const splash = showSplash(screen, backdropCircuit(), controls, gated ? REEL_TITLE_MS : undefined);
     // (the race's code meanwhile: a new player's controls lap is next)
     fetchRaceSoon();
     current = { close: () => {

@@ -6,6 +6,8 @@
 // controls lap). Only on opening the game to its menu: a link straight to a
 // race or a mode goes straight there.
 
+import { goFullscreen } from '../../engine/fullscreen';
+import { CAPTURE } from '../capture';
 import type { Button, Controls } from '../../engine/controls';
 import type { CircuitLayout } from '../layouts';
 import { versionLine } from '../settingsRows';
@@ -31,8 +33,11 @@ export interface Splash {
   close(): void;
 }
 
-/** Show the splash in `host`, the backdrop racing on `layout`; `controls` for a gamepad's buttons. */
-export function showSplash(host: HTMLElement, layout: CircuitLayout, controls: Controls): Splash {
+/**
+ * Show the splash in `host`, the backdrop racing on `layout`; `controls` for a gamepad's buttons. With `auto` (ms) it
+ * starts itself after that long, no prompt shown (the capture build's showreel, started from its own button).
+ */
+export function showSplash(host: HTMLElement, layout: CircuitLayout, controls: Controls, auto?: number): Splash {
   const closed = new AbortController();
   const { signal } = closed;
   const still = showStill(host);
@@ -44,7 +49,7 @@ export function showSplash(host: HTMLElement, layout: CircuitLayout, controls: C
   });
 
   const page = document.createElement('div');
-  page.className = 'splash';
+  page.className = auto === undefined ? 'splash' : 'splash auto';
   const logo = document.createElement('h1');
   logo.className = 'splash-logo';
   logo.setAttribute('aria-label', 'Corner Cutters');
@@ -74,10 +79,13 @@ export function showSplash(host: HTMLElement, layout: CircuitLayout, controls: C
     go = () => {
       if (done || signal.aborted) return;
       done = true;
+      // (a phone's browser: the whole screen, from this tap; the capture build's showreel also holds the screen's turn)
+      goFullscreen(CAPTURE && new URLSearchParams(location.search).has('show'));
       page.classList.add('go');
       setTimeout(resolve, SPLASH_GO_MS);
     };
   });
+  if (auto !== undefined) setTimeout(go, auto);
   // a tap: on its release (in a cross-origin frame on a phone a tap's click can go astray)
   let armed = false;
   page.addEventListener('pointerdown', () => (armed = true), { signal });

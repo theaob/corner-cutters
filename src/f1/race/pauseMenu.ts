@@ -16,6 +16,8 @@ export interface PauseMenuDeps {
   pauseScreen: HTMLElement;
   pauseTitle: HTMLElement;
   pauseButton: (label: string, action: () => void) => HTMLButtonElement;
+  /** more buttons for the pause screen, after SETTINGS (the capture build's) */
+  extraButtons?: () => HTMLButtonElement[];
   /** the race: RESUME, SKIP QUALIFYING (straight to the race), RESTART, and leaving (the MAIN MENU button) */
   resume: () => void;
   skipQualifying: () => void;
@@ -64,6 +66,7 @@ export function createPauseMenu(d: PauseMenuDeps) {
     skipQualifying,
     pauseButton('RESTART', d.restart),
     pauseButton('SETTINGS', () => openPauseSettings(true)),
+    ...(d.extraButtons ? d.extraButtons() : []),
     // a report: the race as it is (the pause screen out of the picture), to draw on and say what happened (not on
     // YouTube: it goes to the game's own backend)
     ...(YOUTUBE ? [] : [pauseButton('REPORT', () => void openReport(d.reportOf(), [pauseScreen]))]),

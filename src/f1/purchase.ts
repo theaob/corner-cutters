@@ -3,7 +3,7 @@
 // the game is free, with Crescent Park open in every mode; the Championship,
 // and with it every other circuit (reached in a Championship, as before), is a
 // one-time purchase through the store (cordova-plugin-purchase). Bought once,
-// it's kept in the save, and restored from the store on a new install. Every
+// it's kept in the save, and restored from the store on a new install. Checked against the store at every start: a purchase the store no longer lists (a refund) takes it back. Every
 // other build (the web game, and the Android app sideloaded from itch.io) has
 // no store: everything is open, as before.
 
@@ -53,12 +53,38 @@ export const ownsChampionship = (): boolean => championshipOpen(PAYWALL, bought(
  */
 export const circuitsOpen = (owned: boolean, first: string, unlocked: ReadonlySet<string>, free: string[] = []): Set<string> => new Set([...(owned ? unlocked : [first]), ...free]);
 
+/** The id of the Play Console discount offer on the Championship (a one-time product has its full-price purchase option and, while a sale runs, a discount offer beside it). */
+export const SALE_OFFER = 'championship-newyear-90';
+
+/** A purchase option of the product, as the plugin lists it. */
+interface PriceOffer {
+  id?: string;
+  pricingPhases?: { price?: string; priceMicros?: number }[];
+}
+
+const micros = (o: PriceOffer): number => o.pricingPhases?.[0]?.priceMicros ?? 0;
+
+/**
+ * The offer to show and to buy: Google Play lists the full-price option and the discount offers of a one-time product
+ * side by side (the plugin's `pricing` and `getOffer()` stand for the first of them, the full price), so the sale's own
+ * offer is picked by id, else the cheapest one. `list` is the full price, when the chosen offer is below it.
+ */
+export function pickOffer<T extends PriceOffer>(offers: readonly T[]): { offer: T | undefined; price?: string; list?: string } {
+  const priced = offers.filter((o) => o.pricingPhases?.[0]?.price);
+  if (!priced.length) return { offer: offers[0] };
+  const offer = priced.find((o) => o.id?.endsWith('@' + SALE_OFFER)) ?? priced.reduce((a, b) => (micros(b) > 0 && micros(b) < micros(a) ? b : a));
+  const top = priced.reduce((a, b) => (micros(b) > micros(a) ? b : a));
+  return { offer, price: offer.pricingPhases![0].price, list: micros(top) > micros(offer) ? top.pricingPhases![0].price : undefined };
+}
+
 /** What the store says about the Championship. */
 export interface ShopState {
   /** the store is up (the store reached, the product found) */
   ready: boolean;
   /** its price, as the store shows it (in the player's currency) */
   price?: string;
+  /** the full price, when `price` is a discount (shown struck through) */
+  list?: string;
   /** why it can't be bought (no store: an app not installed from it, or offline) */
   error?: string;
 }
@@ -76,6 +102,11 @@ export interface Shop {
 /** Mark the Championship bought on this device. */
 function grant(): void {
   save('progress', 'championship', true);
+}
+
+/** Take the Championship back (a purchase the store no longer lists: refunded, or voided). */
+function revoke(): void {
+  save('progress', 'championship', undefined);
 }
 
 /** The plugin's name for this build's store. */
@@ -139,7 +170,9 @@ export function openShop(): Shop {
       })
       .productUpdated(() => {
         const p = store.get(CHAMPIONSHIP_PRODUCT, STORE_PLATFORM(Platform));
-        st.price = p?.pricing?.price;
+        const pick = pickOffer<Cdv>(p?.offers ?? []);
+        st.price = pick.price ?? p?.pricing?.price;
+        st.list = pick.list;
         st.ready = !!p?.canPurchase || !!p?.owned;
         if (p?.owned) owned();
         changed();
@@ -154,6 +187,11 @@ export function openShop(): Shop {
     const errors: Cdv[] | undefined = await store.initialize([STORE_PLATFORM(Platform)]);
     if (errors?.length) st.error = unavailable(errors.map((e) => e?.message ?? e?.code).join(' · '));
     if (store.owned(CHAMPIONSHIP_PRODUCT)) owned();
+    // (the store reached cleanly, its purchases loaded, and it offers the Championship for sale again: a refunded or voided purchase is no longer listed as owned, so the unlock saved on this device goes. A store that couldn't be reached, or doesn't have the product, says nothing: offline never takes it away)
+    else if (!errors?.length && !st.error && store.get(CHAMPIONSHIP_PRODUCT, STORE_PLATFORM(Platform))?.canPurchase && bought()) {
+      revoke();
+      st.ready = true;
+    }
     // (the store reached, but no Championship there to sell: the product's not made, or not active, in its console)
     else if (!st.error && !st.price) st.error = t('THE CHAMPIONSHIP ISN’T ON SALE ON {store} YET', { store: STORE_NAME });
     changed();
@@ -164,7 +202,9 @@ export function openShop(): Shop {
     onChange: (f) => listeners.push(f),
     async buy() {
       const store = await ready;
-      const offer = store?.get(CHAMPIONSHIP_PRODUCT)?.getOffer();
+      const p = store?.get(CHAMPIONSHIP_PRODUCT);
+      // (the discount offer, with its offer token; the plugin passes the token on to launchBillingFlow)
+      const offer = pickOffer<Cdv>(p?.offers ?? []).offer ?? p?.getOffer();
       if (!offer) return false;
       const done = new Promise<boolean>((resolve) => (waiting = resolve));
       const err = await offer.order();

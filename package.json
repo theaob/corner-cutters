@@ -1,12 +1,14 @@
 {
   "name": "corner-cutters",
   "private": true,
-  "version": "0.2.26",
+  "version": "0.2.42",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "youtube:build": "tsc && VITE_STORE=youtube VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= vite build --outDir dist-youtube --emptyOutDir && python3 tools/youtube-bundle.py dist-youtube",
+    "capture:build": "tsc && VITE_CAPTURE=1 VITE_SUPABASE_URL= VITE_SUPABASE_ANON_KEY= vite build --outDir dist-capture --emptyOutDir",
+    "reel:sheet": "REEL_SHEET=docs/showreel-sheet.md vitest run tests/showreel.test.ts",
     "preview": "vite preview",
     "designer": "vite --config vite.designer.config.ts --open /designer.html",
     "designer:build": "vite build --config vite.designer.config.ts",
@@ -52,6 +54,7 @@
     "vitest": "^5.0.2"
   },
   "overrides": {
-    "minimatch": "^11.0.8"
+    "minimatch": "^11.0.8",
+    "tar": "^8.1.0"
   }
 }
