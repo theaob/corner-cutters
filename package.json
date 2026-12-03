@@ -1,7 +1,7 @@
 {
   "name": "corner-cutters",
   "private": true,
-  "version": "0.2.40",
+  "version": "0.2.41",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -54,6 +54,7 @@
     "vitest": "^5.0.2"
   },
   "overrides": {
-    "minimatch": "^11.0.8"
+    "minimatch": "^11.0.8",
+    "tar": "^8.1.0"
   }
 }
