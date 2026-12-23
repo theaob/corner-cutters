@@ -46,6 +46,8 @@ are at the bottom, in order.
 **Contact email:** your developer email (Play shows it publicly). **Website:** `https://theaob.github.io/corner-cutters/`
 or the itch.io page.
 
+**Other languages** (tr, fr, de, es, it, pt, ja): `store/localized/<lang>.md`, Play short + full description and the App Store subtitle, promo text, keywords and description in one file each. In the Console add each under Grow → Store presence → Custom store listings / Translations; in App Store Connect add each as a localization.
+
 ## Art (in this folder)
 
 | Play asks for | File | Size |

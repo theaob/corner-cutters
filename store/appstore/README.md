@@ -55,6 +55,8 @@ Everything to put into App Store Connect for Corner Cutters, ready to paste or u
 
 **Category:** primary Games → Racing; secondary Games → Arcade. **Price:** Free (Tier 0).
 
+**Other languages:** `store/localized/<lang>.md` (tr, fr, de, es, it, pt, ja) has the subtitle, promotional text, keywords and description for each.
+
 ## In-app purchase
 
 App Store Connect → the app → Monetization → In-App Purchases → + : type **Non-Consumable**, reference name
