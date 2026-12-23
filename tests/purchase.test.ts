@@ -163,6 +163,12 @@ describe('the sale offer', () => {
     const other = { id: `${CHAMPIONSHIP_PRODUCT}@other`, pricingPhases: phase('€0.99', 990000) };
     expect(pickOffer([full, other])).toMatchObject({ offer: other, price: '€0.99', list: '€2.99' });
   });
+  it('ignores an offer with no micros when picking the cheapest', () => {
+    const odd = { id: `${CHAMPIONSHIP_PRODUCT}@odd`, pricingPhases: [{ price: '€?' }] };
+    const other = { id: `${CHAMPIONSHIP_PRODUCT}@other`, pricingPhases: phase('€0.99', 990000) };
+    expect(pickOffer([odd, other]).offer).toBe(other);
+    expect(pickOffer([other, odd]).offer).toBe(other);
+  });
   it('has no list price when there is a single offer', () => {
     expect(pickOffer([full])).toEqual({ offer: full, price: '€2.99', list: undefined });
     expect(pickOffer([]).offer).toBeUndefined();
