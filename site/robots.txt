@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://theaob.github.io/corner-cutters/sitemap.xml
