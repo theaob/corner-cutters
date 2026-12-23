@@ -72,7 +72,7 @@ const micros = (o: PriceOffer): number => o.pricingPhases?.[0]?.priceMicros ?? 0
 export function pickOffer<T extends PriceOffer>(offers: readonly T[]): { offer: T | undefined; price?: string; list?: string } {
   const priced = offers.filter((o) => o.pricingPhases?.[0]?.price);
   if (!priced.length) return { offer: offers[0] };
-  const offer = priced.find((o) => o.id?.endsWith('@' + SALE_OFFER)) ?? priced.reduce((a, b) => (micros(b) > 0 && micros(b) < micros(a) ? b : a));
+  const offer = priced.find((o) => o.id?.endsWith('@' + SALE_OFFER)) ?? priced.reduce((a, b) => (micros(b) > 0 && (micros(a) === 0 || micros(b) < micros(a)) ? b : a));
   const top = priced.reduce((a, b) => (micros(b) > micros(a) ? b : a));
   return { offer, price: offer.pricingPhases![0].price, list: micros(top) > micros(offer) ? top.pricingPhases![0].price : undefined };
 }
@@ -164,9 +164,9 @@ export function openShop(): Shop {
     store.register([{ id: CHAMPIONSHIP_PRODUCT, type: ProductType.NON_CONSUMABLE, platform: STORE_PLATFORM(Platform) }]);
     store
       .when()
-      .approved((t: Cdv) => t.finish())
-      .finished((t: Cdv) => {
-        if (t.products?.some((p: Cdv) => p.id === CHAMPIONSHIP_PRODUCT)) owned();
+      .approved((tx: Cdv) => tx.finish())
+      .finished((tx: Cdv) => {
+        if (tx.products?.some((p: Cdv) => p.id === CHAMPIONSHIP_PRODUCT)) owned();
       })
       .productUpdated(() => {
         const p = store.get(CHAMPIONSHIP_PRODUCT, STORE_PLATFORM(Platform));
