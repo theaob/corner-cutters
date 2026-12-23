@@ -456,7 +456,13 @@ function shapes() {
     new THREE.ConeGeometry(FOREST.crown * 0.55, 0.25, 6).translate(0, 0.725, 0),
     new THREE.ConeGeometry(FOREST.crown * 0.38, 0.21, 6).translate(0, 0.905, 0),
   ])!;
-  const broadleaf = new THREE.IcosahedronGeometry(FOREST.crown * 0.9, 0).scale(1, 0.85, 1).translate(0, 0.66, 0);
+  // (a broadleaf's crown: a main lump and two smaller ones tucked against it, so its outline is lumpy, not a single ball)
+  const c9 = FOREST.crown * 0.9;
+  const broadleaf = mergeGeometries([
+    new THREE.IcosahedronGeometry(c9 * 0.9, 0).scale(1, 0.85, 1).translate(0, 0.66, 0),
+    new THREE.IcosahedronGeometry(c9 * 0.55, 0).translate(c9 * 0.55, 0.56, c9 * 0.15),
+    new THREE.IcosahedronGeometry(c9 * 0.5, 0).translate(-c9 * 0.45, 0.78, -c9 * 0.3),
+  ])!;
   const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.36, 5).translate(0, 0.18, 0);
   // a palm: a slender trunk leaning a little and curving back up (two pieces), and at its top a crown of seven
   // fronds, each a long flat leaf rising from the top and drooping at its tip (two pieces), round a few dates

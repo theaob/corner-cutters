@@ -30,6 +30,7 @@ import { markCorners } from './trackLimits';
 import { DRY, type Weather } from './weather';
 import { buildTown, inside, seaOf } from './town3d';
 import { STAND, standsOf } from './stands';
+import { TEAMS } from './teams';
 import { createPodiumDeck } from './podium3d';
 import { buildForest, type Tree } from './forest3d';
 import { buildCamels } from './camels';
@@ -862,12 +863,28 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   const faces = pit.side < 0 ? [door, grey, roof, grey, grey, grey] : [grey, door, roof, grey, grey, grey];
   // (all of them one mesh, a draw call a material: not six for each garage, and six again for its shadow)
   const placed = new THREE.Object3D();
+  // (each garage wears its team's colour in a band above its door, and a darker lip round the roof's edge)
+  const bands = TEAMS.map((t) => new THREE.MeshLambertMaterial({ color: t.body }));
+  const lip = new THREE.MeshLambertMaterial({ color: 0xc4c6d0 });
+  const doorSide = pit.side < 0 ? 1 : -1;
   const garages = mergedByMaterial(
-    garageSpots(circuit).map(({ x: gx, y: gy, dir }) => {
+    garageSpots(circuit).flatMap(({ x: gx, y: gy, dir }, k) => {
       placed.position.set(gx, groundAt(grid, gx, gy).h + GARAGE.high / 2, gy);
       placed.rotation.y = -dir;
       placed.updateMatrix();
-      return { geometry: new THREE.BoxGeometry(GARAGE.deep, GARAGE.high, PIT.boxSpacing - 2).applyMatrix4(placed.matrix), faces };
+      const at = (g: THREE.BufferGeometry, x: number, y: number, z = 0) => g.translate(x, y, z).applyMatrix4(placed.matrix);
+      const band = bands[Math.floor(k / 2) % bands.length];
+      // (the door side faces -x or +x in the garage's own space: a band across its top, and a sill and posts either side of the door)
+      const front = doorSide * (GARAGE.deep / 2 + 0.4);
+      return [
+        { geometry: new THREE.BoxGeometry(GARAGE.deep, GARAGE.high, PIT.boxSpacing - 2).applyMatrix4(placed.matrix), faces },
+        { geometry: at(new THREE.BoxGeometry(0.8, 4.5, PIT.boxSpacing - 4), front, GARAGE.high / 2 - 3), faces: [band, band, band, band, band, band] },
+        { geometry: at(new THREE.BoxGeometry(GARAGE.deep + 1.2, 1.4, PIT.boxSpacing - 1), 0, GARAGE.high / 2 + 0.5), faces: [lip, lip, lip, lip, lip, lip] },
+        ...[-1, 1].map((e) => ({
+          geometry: at(new THREE.BoxGeometry(0.8, GARAGE.high - 8, 1.6), front, -GARAGE.high / 2 + (GARAGE.high - 8) / 2, (e * (PIT.boxSpacing - 5)) / 2),
+          faces: [lip, lip, lip, lip, lip, lip],
+        })),
+      ];
     }),
   );
   garages.castShadow = garages.receiveShadow = true;
