@@ -120,7 +120,10 @@ function tyreGeometry(wr: number, ww: number, side: number): THREE.BufferGeometr
   for (const [g, mark] of [[tread, 0], [band, 1]] as const) {
     g.setAttribute('mark', new THREE.BufferAttribute(new Float32Array(g.getAttribute('position').count).fill(mark), 1));
   }
-  return mergeGeometries([tread, band])!;
+  // the rim: a grey disc on the tyre's outer face (mark 2), so a wheel reads as a wheel and its spin shows
+  const rim = new THREE.CylinderGeometry(wr * 0.55, wr * 0.55, 0.3, 10).rotateZ(Math.PI / 2).translate(side * (ww / 2 + 0.05), 0, 0);
+  rim.setAttribute('mark', new THREE.BufferAttribute(new Float32Array(rim.getAttribute('position').count).fill(2), 1));
+  return mergeGeometries([tread, band, rim])!;
 }
 
 /** The tyre's material: dark rubber (lit), its marked vertices in `mark`'s colour instead (unlit: a lamp's glow doesn't dim it). */
@@ -133,7 +136,7 @@ function tyreMaterial(mark: THREE.Color): THREE.MeshLambertMaterial {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMark = mark;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uMark; varying float vMark;')
-      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uMark, vMark);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, vMark > 1.5 ? vec3(0.3, 0.31, 0.34) : uMark, min(vMark, 1.0));\n#include <opaque_fragment>');
   };
   m.customProgramCacheKey = () => 'tyre-mark';
   return m;
@@ -243,7 +246,17 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const tubTop = look.pattern && look.pattern !== 'plain' ? painted(canvasTexture(paintPattern(8, 48, look.pattern, look.body, second))) : body;
   box(5, 3.5, L - 6, 3.5, 1, [body, body, tubTop, dark, body, body]); // tub
   box(3, 2.5, 8, 3, 0, [body, body, trim, dark, body, body], nose); // nose
-  for (const x of [-4, 4]) box(3, 3, 9, 3, 3, [pods, pods, pods, dark, pods, pods], car, x);
+  // (the nose tapers to a point: a narrower, lower step ahead of the cone, so it reads as a nose from above and the side)
+  box(2, 1.8, 3.2, 2.7, -5.4, [body, body, trim, dark, body, body], nose);
+  box(1.1, 1.2, 1.6, 2.4, -7.8, [trim, trim, trim, dark, trim, trim], nose);
+  for (const x of [-4, 4]) {
+    box(3, 3, 9, 3, 3, [pods, pods, pods, dark, pods, pods], car, x);
+    // (a dark cooling inlet at the front of each pod, and a vent slot behind it)
+    box(2.4, 1.8, 0.5, 3.6, -1.6, [dark, dark, dark, dark, dark, dark], car, x);
+    box(0.4, 0.5, 3, 4.6, 5.2, [carbon, carbon, carbon, carbon, carbon, carbon], car, x * 1.12);
+  }
+  // the floor: a dark plank under the whole car, wider than the tub, so the car sits on the road instead of floating
+  box(W - 4, 0.5, L - 10, 0.9, 2, [dark, dark, dark, dark, dark, dark]);
   box(3.5, 1.5, 5, 5.8, 0, [carbon, carbon, carbon, dark, carbon, carbon]); // cockpit
   // the engine cover, spanning the sidepods behind the cockpit: the biggest surface seen from above,
   // carrying the team's pattern
@@ -253,18 +266,22 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   box(2.6, 2.4, 3, 7.6, 2.6, [body, body, body, dark, body, carbon]);
   const tcam = look.tcam ? new THREE.MeshBasicMaterial({ color: look.tcam, toneMapped: false }) : carbon;
   box(4.2, 1, 1.6, 9.3, 2.4, [tcam, tcam, tcam, dark, tcam, tcam]);
+  // the halo over the cockpit: two struts and a bar across the front, carbon
+  for (const x of [-1.9, 1.9]) box(0.5, 2.2, 0.5, 6.9, -1.6, [carbon, carbon, carbon, carbon, carbon, carbon], car, x);
+  box(4.3, 0.5, 0.6, 8.1, -1.6, [carbon, carbon, carbon, carbon, carbon, carbon]);
+  box(0.5, 0.5, 3.2, 8.1, 0, [carbon, carbon, carbon, carbon, carbon, carbon], car, -1.9);
+  box(0.5, 0.5, 3.2, 8.1, 0, [carbon, carbon, carbon, carbon, carbon, carbon], car, 1.9);
   const helmet = helmetBall(look.helmet, mat);
   helmet.position.set(0, 7.2, 0.5);
   helmet.castShadow = true;
   car.add(helmet);
   box(W, 0.8, 3, 1.4, -(L / 2 - 1.5) - noseZ, [trim, trim, trim, dark, trim, trim], nose); // front wing
+  // (its endplates, upright at each end, in the body colour)
+  for (const x of [-W / 2 + 0.3, W / 2 - 0.3]) box(0.6, 2.4, 3.4, 2.2, -(L / 2 - 1.5) - noseZ, [body, body, body, dark, body, body], nose, x);
   box(W - 3, 0.8, 2.5, 8.5, L / 2 - 1.5, [trim, trim, body, dark, trim, trim]); // rear wing
+  box(W - 3, 0.5, 1.6, 7.3, L / 2 - 1.2, [carbon, carbon, carbon, carbon, carbon, carbon]); // (the lower flap under it)
+  box(1.6, 1.4, 2.2, 3.6, L / 2 - 0.6, [carbon, carbon, carbon, carbon, carbon, carbon]); // (the exhaust and diffuser)
   for (const x of [-(W - 3) / 2, (W - 3) / 2]) box(0.6, 5, 3, 6.5, L / 2 - 1.5, [carbon, carbon, carbon, carbon, carbon, carbon], car, x);
-  for (const [on, list] of boxes) {
-    const m = mergedByMaterial(list);
-    m.castShadow = m.receiveShadow = true;
-    on.add(m);
-  }
 
   // wheels: [z, radius, tyre width, half-track] per axle
   const axles: [number, number, number, number][] = [
@@ -287,6 +304,17 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
       if (tread) hub.add(new THREE.Mesh(knobs(wr, ww), tread));
       wheels.push(hub);
     }
+  }
+
+  // suspension arms: a thin carbon strut from the tub out to each wheel's hub
+  const armBoxes = (z: number, half: number, wr: number) => {
+    for (const side of [-1, 1]) box(Math.max(0.5, half - 2.5), 0.4, 0.5, wr * 0.9, z, [carbon, carbon, carbon, carbon, carbon, carbon], car, side * (2.5 + (half - 2.5) / 2));
+  };
+  for (const [z, wr, , half] of axles) armBoxes(z, half, wr);
+  for (const [on, list] of boxes) {
+    const m = mergedByMaterial(list);
+    m.castShadow = m.receiveShadow = true;
+    on.add(m);
   }
 
   // the rain light: a red lamp at the back, under the rear wing (unlit, so it glows; the bloom picks it up)
