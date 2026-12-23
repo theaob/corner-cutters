@@ -734,12 +734,23 @@ function grandstand(len: number, roofColor = 0x3d7fc4): THREE.Mesh {
   const crowd = new THREE.MeshLambertMaterial({ map: pixelTexture(c) });
   const grey = new THREE.MeshLambertMaterial({ color: 0x8e929c });
   const roof = new THREE.MeshLambertMaterial({ color: roofColor });
+  const trim = new THREE.MeshLambertMaterial({ color: new THREE.Color(roofColor).multiplyScalar(0.55) });
   // its back wall, the terraces (crowd3d.ts) rising against it, with the crowd painted on the wall's face toward the
   // track (−x), and a canopy over the back rows; the stand's own space has its footprint's middle on the ground
   // (its grey faces one draw call, not four)
+  const posts = Math.max(2, Math.floor(len / 44) + 1);
   const m = mergedByMaterial([
     { geometry: new THREE.BoxGeometry(STAND.wall, STAND.height, len).translate(STAND.depth / 2 - STAND.wall / 2, STAND.height / 2, 0), faces: [grey, crowd, roof, grey, grey, grey] },
     { geometry: new THREE.BoxGeometry(24, 2, len).translate(STAND.depth / 2 - STAND.wall - 10, STAND.height - 7, 0), faces: [roof, roof, roof, roof, roof, roof] },
+    // the canopy's front fascia, a deeper band along its edge, and a lip up its back
+    { geometry: new THREE.BoxGeometry(1.4, 4, len).translate(STAND.depth / 2 - STAND.wall - 21.5, STAND.height - 7.5, 0), faces: [trim, trim, trim, trim, trim, trim] },
+    // an advertising hoarding along the front of the terraces
+    { geometry: new THREE.BoxGeometry(1.2, 4, len).translate(-STAND.depth / 2 + 0.6, 2, 0), faces: [trim, trim, trim, trim, trim, trim] },
+    // the canopy's posts, one every 44 px, from the terraces up to it
+    ...Array.from({ length: posts }, (_, k) => ({
+      geometry: new THREE.BoxGeometry(1.6, STAND.height - 9, 1.6).translate(STAND.depth / 2 - STAND.wall - 20, (STAND.height - 9) / 2 + 1, (k / (posts - 1) - 0.5) * (len - 4)),
+      faces: [grey, grey, grey, grey, grey, grey],
+    })),
   ]);
   m.castShadow = m.receiveShadow = true;
   return m;
