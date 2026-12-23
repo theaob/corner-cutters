@@ -10,6 +10,10 @@
 <meta property="og:image" content="https://theaob.github.io/corner-cutters/play/hero.png">
 <meta property="og:url" content="https://theaob.github.io/corner-cutters/play/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://theaob.github.io/corner-cutters/play/">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"VideoGame","name":"Corner Cutters","description":"An arcade Grand Prix racer in a crisp pixel-3D look: 19 circuits, rain, pit stops, a Daily Challenge with a global board. No ads, no account.","genre":["Racing","Arcade"],"gamePlatform":["Web browser","Android"],"applicationCategory":"Game","operatingSystem":"Android, Web","image":"https://theaob.github.io/corner-cutters/play/hero.png","url":"https://theaob.github.io/corner-cutters/play/","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
 <link rel="icon" href="icon.png">
 <style>
   :root { --bg: #0e0d16; --fg: #ecebf3; --dim: #a7a5b8; --accent: #ff3fa8; --card: #1b1a2a; --rule: #2a2838; }
@@ -27,7 +31,11 @@
   .btn.primary small { color: #fff; opacity: 0.85; }
   .btn:hover:not(.soon) { filter: brightness(1.1); }
   .btn.soon { opacity: 0.55; cursor: default; }
-  footer { margin-top: 40px; font-size: 14px; color: var(--dim); }
+  .shots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 24px 0; }
+.shots img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--rule); }
+ul.why { list-style: none; padding: 0; margin: 24px 0; text-align: left; display: grid; gap: 8px; }
+ul.why li { padding: 10px 14px; border-radius: 10px; background: var(--card); border: 1px solid var(--rule); }
+footer { margin-top: 40px; font-size: 14px; color: var(--dim); }
   a { color: var(--accent); }
 </style>
 </head>
@@ -42,6 +50,20 @@
   <a class="btn" href="https://play.google.com/store/apps/details?id=io.github.theaob.cornercutters">Get it on Google Play<small>Android</small></a>
   <span class="btn soon" aria-disabled="true">App Store<small>iPhone: coming soon</small></span>
 </div>
+
+<div class="shots">
+  <img src="shots/01-crescent-park.jpg" alt="Racing at Crescent Park" width="270" height="480" loading="lazy">
+  <img src="shots/02-vegas.jpg" alt="The neon street circuit at night" width="270" height="480" loading="lazy">
+  <img src="shots/03-glacier-pass.jpg" alt="Alpine pass in the snow" width="270" height="480" loading="lazy">
+  <img src="shots/05-dune-coast.jpg" alt="Dune coast with kites" width="270" height="480" loading="lazy">
+</div>
+
+<ul class="why">
+  <li><b>19 circuits</b>: parkland, city streets, snow, dunes, a volcano, a neon night circuit</li>
+  <li><b>Rain, tyres and pit stops</b>: plan your race or gamble</li>
+  <li><b>Daily Challenge</b> with a world board: chase the leader's ghost</li>
+  <li><b>No ads, no account</b>: one thumb steers, races last minutes</li>
+</ul>
 
 <footer>
   <a href="../privacy.html">Privacy policy</a> · <a href="../terms.html">Terms</a> · <a href="https://github.com/theaob/corner-cutters">GitHub</a>
