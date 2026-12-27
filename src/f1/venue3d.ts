@@ -109,7 +109,9 @@ export function standGeometry(len: number, roof: THREE.ColorRepresentation): THR
   const top = STAND.height;
   const deck = CROWD.rows * CROWD.riser;
   f.quad([[wall, deck, -half], [wall, deck, half], [wall, top, half], [wall, top, -half]], [-1, 0, 0], CONCRETE, trim);
-  f.box(wall + STAND.wall / 2, 0, 0, STAND.wall, top, len, CONCRETE, 'WD', colour);
+  // (closed below and behind the terraces too, though unseen: a shadow is cast by the faces turned from the sun)
+  f.quad([[wall, 0, -half], [wall, 0, half], [wall, deck, half], [wall, deck, -half]], [-1, 0, 0], CONCRETE);
+  f.box(wall + STAND.wall / 2, 0, 0, STAND.wall, top, len, CONCRETE, 'W', colour);
   // (and in bays outside: a doorway below, a band in the stand's colour, a window above)
   const bays = Math.max(2, Math.round(len / 27));
   const bay = len / bays;
@@ -172,10 +174,10 @@ export function pitsGeometry(circuit: Circuit, spots: { x: number; y: number; di
     const out = deep / 2;
     f.quad([[-out, 0.4, -wide / 2], [out + 1, 0.4, -wide / 2], [out + 1, 0.4, wide / 2], [-out, 0.4, wide / 2]], [0, 1, 0], new THREE.Color(0xb4b8c2));
     // back and side walls
-    f.box(-out + 0.6, 0, 0, 1.2, high, wide, inside, 'UDE');
+    f.box(-out + 0.6, 0, 0, 1.2, high, wide, inside, 'UE');
     f.quad([[-out + 1.2, 0, -wide / 2], [-out + 1.2, 0, wide / 2], [-out + 1.2, 9, wide / 2], [-out + 1.2, 9, -wide / 2]], [1, 0, 0], shade(team.body, 0.8));
     f.quad([[-out + 1.2, 9, -wide / 2], [-out + 1.2, 9, wide / 2], [-out + 1.2, high, wide / 2], [-out + 1.2, high, -wide / 2]], [1, 0, 0], inside);
-    for (const e of [-1, 1]) f.box(0, 0, e * (wide / 2 - 0.6), deep, high, 1.2, inside, 'UDW');
+    for (const e of [-1, 1]) f.box(0, 0, e * (wide / 2 - 0.6), deep, high, 1.2, inside, 'UW');
     // along the back wall: screens, tool chests and stacks of tyres
     for (const e of [-1, 1]) {
       f.quad([[-out + 1.5, 10.5, e * 9 - 5], [-out + 1.5, 10.5, e * 9 + 5], [-out + 1.5, 15.5, e * 9 + 5], [-out + 1.5, 15.5, e * 9 - 5]], [1, 0, 0], screen);
@@ -220,6 +222,8 @@ export function pitsGeometry(circuit: Circuit, spots: { x: number; y: number; di
     { from: [near + lip.thick, lip.high], to: [near + lip.thick, slab], out: 1, up: 0, lip: true },
     { from: [near + lip.thick, slab], to: [-LANE_IN, slab], out: 0, up: 1, lip: false },
     { from: [-LANE_IN, slab], to: [-LANE_IN, 0], out: 1, up: 0, lip: false },
+    // (its underside: unseen, but it casts the shadow when the sun's high)
+    { from: [-LANE_IN, 0], to: [near, 0], out: 0, up: -1, lip: false },
   ];
   for (let k = 0; k + 1 < run.length; k++) {
     const [a, b] = [run[k], run[k + 1]];
