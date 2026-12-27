@@ -6,10 +6,10 @@
 // wall, box markings and garages.
 
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvas } from '../engine/render/sprites';
 import { pixelTexture } from '../engine/render/textures';
 import { addDaylight, type Daylight, type SkyState } from '../engine/render/daylight';
-import { mergedByMaterial } from '../engine/render/merge';
 import { groundAt } from '../engine/sim';
 import { sectorStarts, type Pt } from './racing';
 import { PETALS, PetalField, type PetalCar } from './petals';
@@ -24,13 +24,14 @@ import { buildNeonCity } from './neonCity';
 import { buildStreetLights, nightLook, nightSky } from './night';
 import { buildCowStatue, statueOf } from './cowStatue';
 import { buildCrowds } from './crowd3d';
-import { GARAGE_ACROSS, PIT, between } from './pits';
-import { HALF_WIDTH, KERB, LANE_IN, LANE_OUT, PIT_WALL, RUNOFF, laneOut, TILE as T, kerbed, type Circuit } from './circuit';
+import { GARAGE_ACROSS, PIT } from './pits';
+import { HALF_WIDTH, KERB, LANE_IN, LANE_OUT, RUNOFF, laneOut, TILE as T, kerbed, type Circuit } from './circuit';
 import { markCorners } from './trackLimits';
 import { DRY, type Weather } from './weather';
 import { buildTown, inside, seaOf } from './town3d';
 import { STAND, standsOf } from './stands';
-import { TEAMS } from './teams';
+import { GARAGE, STAND_FLAGS, pitsGeometry, standGeometry } from './venue3d';
+import { TEAMS, type Team } from './teams';
 import { createPodiumDeck } from './podium3d';
 import { buildForest, type Tree } from './forest3d';
 import { buildCamels } from './camels';
@@ -54,6 +55,8 @@ export interface CircuitScene extends Daylight {
   animate(t: number): void;
   /** The scenery that moves with the race, `dt` s on near `focus` (the camera's), with `cars` about: the cherry blossom's petals (layout.blossoms), falling and kicked up; the gopher (layout.gophers), scurrying across; the yeti (layout.yeti), giving chase; the tramway's cabins (layout.tramway); the monster trucks (layout.monsterTrucks); the crowds cheering (every circuit's grandstands); the planes flying over (layout.airport). */
   stepScenery(dt: number, cars: PetalCar[], focus: { x: number; y: number; vx?: number; vy?: number }): void;
+  /** Give the pits' garages and stands the colours of the teams `racing`, in their boxes' order. */
+  setPitTeams(racing: Team[]): void;
   /** raced at night (layout.night): the glow turned up */
   night: boolean;
   /** the planes flying over (a circuit with an airport next door: layout.airport) */
@@ -233,9 +236,6 @@ export function barrierTiles(circuit: Circuit): { walls: [number, number][]; pit
   return { walls, pitWall, bankWall, champions };
 }
 
-/** px across the garages' roofs (the lane's way) and deep, and how high they stand */
-const GARAGE = { deep: 28, high: 22 };
-
 /**
  * `word` across the garages' roofs: the word drawn once over the whole row, each roof showing its share of it, the
  * letters upright as the camera (looking down from the south) sees them and read left to right on the screen,
@@ -265,18 +265,21 @@ export function roofLetters(circuit: Circuit, word: string): THREE.Mesh[] {
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 4;
-  return ordered.map(({ g, tx, tz }, k) => {
-    const piece = texture.clone();
-    piece.repeat.set(1 / n, 1);
-    piece.offset.set(k / n, 0);
-    piece.needsUpdate = true;
-    const roof = new THREE.Mesh(new THREE.PlaneGeometry(PIT.boxSpacing - 2, GARAGE.deep).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ map: piece }));
-    roof.position.set(g.x, groundAt(circuit.grid, g.x, g.y).h + GARAGE.high + 0.3, g.y);
+  // (all the roofs one mesh, each showing its share of the picture)
+  const place = new THREE.Object3D();
+  const pieces = ordered.map(({ g, tx, tz }, k) => {
+    const roof = new THREE.PlaneGeometry(PIT.boxSpacing - 2, GARAGE.deep).rotateX(-Math.PI / 2);
+    const uv = roof.getAttribute('uv');
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (k + uv.getX(i)) / n);
+    place.position.set(g.x, groundAt(circuit.grid, g.x, g.y).h + GARAGE.high + GARAGE.roof + 0.3, g.y);
     // (its x along the lane, read left to right; its top edge away from the camera)
-    roof.rotation.y = Math.atan2(-tz, tx);
-    roof.receiveShadow = true;
-    return roof;
+    place.rotation.y = Math.atan2(-tz, tx);
+    place.updateMatrix();
+    return roof.applyMatrix4(place.matrix);
   });
+  const roofs = new THREE.Mesh(mergeGeometries(pieces)!, new THREE.MeshLambertMaterial({ map: texture }));
+  roofs.receiveShadow = true;
+  return [roofs];
 }
 
 /**
@@ -621,6 +624,12 @@ function paint(circuit: Circuit): HTMLCanvasElement {
     x.save();
     x.translate(cx, cy);
     x.rotate(q.dir);
+    // (concrete from the lane's edge to the garage doors)
+    x.fillStyle = '#8a8d96';
+    x.fillRect(pit.side > 0 ? LANE_OUT - PIT.boxLane : -(GARAGE_ACROSS - PIT.boxLane), -PIT.boxSpacing / 2 - 2, GARAGE_ACROSS - LANE_OUT, PIT.boxSpacing + 4);
+    // (a line to stop at, toward its front)
+    x.fillStyle = '#f4f4f8';
+    x.fillRect(-10, -18, 20, 2);
     x.strokeRect(-12, -22, 24, 44);
     x.restore();
   }
@@ -836,45 +845,6 @@ function paint(circuit: Circuit): HTMLCanvasElement {
   return c;
 }
 
-function grandstand(len: number, roofColor = 0x3d7fc4): THREE.Mesh {
-  const [c, x] = canvas(len, STAND.height);
-  x.fillStyle = '#6c707a';
-  x.fillRect(0, 0, len, STAND.height);
-  const r = rng(len);
-  const shirts = ['#d8323c', '#f2c14e', '#3d7fc4', '#f4f4f8', '#5fe0d0', '#ff5fb8', '#8a3cc8'];
-  for (let row = 2; row < STAND.height - 2; row += 3) {
-    for (let k = 1; k < len - 1; k += 2) {
-      if (r() < 0.8) {
-        x.fillStyle = shirts[Math.floor(r() * shirts.length)];
-        x.fillRect(k, row, 1, 2);
-      }
-    }
-  }
-  const crowd = new THREE.MeshLambertMaterial({ map: pixelTexture(c) });
-  const grey = new THREE.MeshLambertMaterial({ color: 0x8e929c });
-  const roof = new THREE.MeshLambertMaterial({ color: roofColor });
-  const trim = new THREE.MeshLambertMaterial({ color: new THREE.Color(roofColor).multiplyScalar(0.55) });
-  // its back wall, the terraces (crowd3d.ts) rising against it, with the crowd painted on the wall's face toward the
-  // track (−x), and a canopy over the back rows; the stand's own space has its footprint's middle on the ground
-  // (its grey faces one draw call, not four)
-  const posts = Math.max(2, Math.floor(len / 44) + 1);
-  const m = mergedByMaterial([
-    { geometry: new THREE.BoxGeometry(STAND.wall, STAND.height, len).translate(STAND.depth / 2 - STAND.wall / 2, STAND.height / 2, 0), faces: [grey, crowd, roof, grey, grey, grey] },
-    { geometry: new THREE.BoxGeometry(24, 2, len).translate(STAND.depth / 2 - STAND.wall - 10, STAND.height - 7, 0), faces: [roof, roof, roof, roof, roof, roof] },
-    // the canopy's front fascia, a deeper band along its edge, and a lip up its back
-    { geometry: new THREE.BoxGeometry(1.4, 4, len).translate(STAND.depth / 2 - STAND.wall - 21.5, STAND.height - 7.5, 0), faces: [trim, trim, trim, trim, trim, trim] },
-    // an advertising hoarding along the front of the terraces
-    { geometry: new THREE.BoxGeometry(1.2, 4, len).translate(-STAND.depth / 2 + 0.6, 2, 0), faces: [trim, trim, trim, trim, trim, trim] },
-    // the canopy's posts, one every 44 px, from the terraces up to it
-    ...Array.from({ length: posts }, (_, k) => ({
-      geometry: new THREE.BoxGeometry(1.6, STAND.height - 9, 1.6).translate(STAND.depth / 2 - STAND.wall - 20, (STAND.height - 9) / 2 + 1, (k / (posts - 1) - 0.5) * (len - 4)),
-      faces: [grey, grey, grey, grey, grey, grey],
-    })),
-  ]);
-  m.castShadow = m.receiveShadow = true;
-  return m;
-}
-
 /** The circuit in `weather`: its sky and light, and the ground darker when it's wet. */
 export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): CircuitScene {
   const scene = new THREE.Scene();
@@ -973,85 +943,49 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
       ),
     );
   }
-  // the pit wall: a run of blocks along the lane (not a square tile each, which stairs up and down a lane that runs
-  // across the map's grid), turned to the lane's direction, its outer face on the garages' side of the lane
-  const wallPts = circuit.pit.points.filter((p) => between(p.idx, circuit.pit.wallFrom, circuit.pit.wallTo, circuit.track.samples.length));
-  const wallThick = PIT.offset - LANE_IN - PIT_WALL;
-  const wallAcross = -(PIT.offset - PIT_WALL - wallThick / 2) * circuit.pit.side;
-  const segment = new THREE.Object3D();
-  const pitBlocks: { matrix: THREE.Matrix4 }[] = [];
-  for (let k = 0; k + 1 < wallPts.length; k++) {
-    const a = wallPts[k];
-    const b = wallPts[k + 1];
-    const x = (a.x + b.x) / 2 + Math.cos(a.dir) * wallAcross;
-    const y = (a.y + b.y) / 2 + Math.sin(a.dir) * wallAcross;
-    segment.position.set(x, groundAt(grid, x, y).h + 4, y);
-    segment.rotation.y = -Math.atan2(b.x - a.x, -(b.y - a.y));
-    segment.scale.set(1, 1, Math.hypot(b.x - a.x, b.y - a.y) + 0.6);
-    segment.updateMatrix();
-    pitBlocks.push({ matrix: segment.matrix.clone() });
-  }
-  scene.add(...chunkedInstances(new THREE.BoxGeometry(wallThick, 8, 1), new THREE.MeshLambertMaterial({ color: 0xc9ccd4 }), pitBlocks));
-
-  // the garages: a row behind the pit lane, one open front facing each box, under one long roof
-  const { pit } = circuit;
-  const grey = new THREE.MeshLambertMaterial({ color: 0x8e929c });
-  const door = new THREE.MeshLambertMaterial({ color: 0x23222e });
-  const roof = new THREE.MeshLambertMaterial({ color: 0xf4f4f8 });
-  // (turned to the track's direction, a box's +x face looks to the right of the way of the race)
-  const faces = pit.side < 0 ? [door, grey, roof, grey, grey, grey] : [grey, door, roof, grey, grey, grey];
-  // (all of them one mesh, a draw call a material: not six for each garage, and six again for its shadow)
-  const placed = new THREE.Object3D();
-  // (each garage wears its team's colour in a band above its door, and a darker lip round the roof's edge)
-  const bands = TEAMS.map((t) => new THREE.MeshLambertMaterial({ color: t.body }));
-  const lip = new THREE.MeshLambertMaterial({ color: 0xc4c6d0 });
-  const doorSide = pit.side < 0 ? 1 : -1;
-  const garages = mergedByMaterial(
-    garageSpots(circuit).flatMap(({ x: gx, y: gy, dir }, k) => {
-      placed.position.set(gx, groundAt(grid, gx, gy).h + GARAGE.high / 2, gy);
-      placed.rotation.y = -dir;
-      placed.updateMatrix();
-      const at = (g: THREE.BufferGeometry, x: number, y: number, z = 0) => g.translate(x, y, z).applyMatrix4(placed.matrix);
-      const band = bands[Math.floor(k / 2) % bands.length];
-      // (the door side faces -x or +x in the garage's own space: a band across its top, and a sill and posts either side of the door)
-      const front = doorSide * (GARAGE.deep / 2 + 0.4);
-      return [
-        { geometry: new THREE.BoxGeometry(GARAGE.deep, GARAGE.high, PIT.boxSpacing - 2).applyMatrix4(placed.matrix), faces },
-        { geometry: at(new THREE.BoxGeometry(0.8, 4.5, PIT.boxSpacing - 4), front, GARAGE.high / 2 - 3), faces: [band, band, band, band, band, band] },
-        { geometry: at(new THREE.BoxGeometry(GARAGE.deep + 1.2, 1.4, PIT.boxSpacing - 1), 0, GARAGE.high / 2 + 0.5), faces: [lip, lip, lip, lip, lip, lip] },
-        ...[-1, 1].map((e) => ({
-          geometry: at(new THREE.BoxGeometry(0.8, GARAGE.high - 8, 1.6), front, -GARAGE.high / 2 + (GARAGE.high - 8) / 2, (e * (PIT.boxSpacing - 5)) / 2),
-          faces: [lip, lip, lip, lip, lip, lip],
-        })),
-      ];
-    }),
-  );
-  garages.castShadow = garages.receiveShadow = true;
-  scene.add(garages);
+  // the pits: the garages, a row behind the pit lane, one open front facing each box, and the wall between the lane and
+  // the track with the teams' stands on it, all one mesh (venue3d.ts)
+  const built = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const spots = garageSpots(circuit);
+  /** the teams at the boxes: the race's own first, then others to fill them */
+  let atBoxes: Team[] = TEAMS.slice(0, spots.length);
+  const pits = new THREE.Mesh(pitsGeometry(circuit, spots, atBoxes, !!circuit.layout.pitRoof), built);
+  pits.castShadow = pits.receiveShadow = true;
+  scene.add(pits);
   // (a word across the roofs, a few letters on each, read left to right from the camera)
   if (circuit.layout.pitRoof) for (const r of roofLetters(circuit, circuit.layout.pitRoof)) scene.add(r);
 
   // grandstands: along the main straight (behind the start line, across it from the pits), and on a circuit in
   // the country round the outside of the bends; each with its own roof colour and flags on top, waving
   const roofs = [0x3d7fc4, 0xd8323c, 0xf2c14e, 0x3d9a5a, 0x8a3cc8, 0xf4f4f8];
-  const flags: { flag: THREE.Mesh; phase: number }[] = [];
-  standsOf(circuit).forEach((s, k) => {
-    const stand = grandstand(s.len, s.at === 'start' ? 0x3d7fc4 : roofs[k % roofs.length]);
+  const stands = standsOf(circuit);
+  /** each flag's pole top, the way its stand is turned, and its own phase */
+  const flags: { at: THREE.Vector3; turn: number; phase: number }[] = [];
+  const flagMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(13, 8).translate(6.5, 0, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide }), stands.length * STAND_FLAGS.length);
+  stands.forEach((s, k) => {
+    const stand = new THREE.Mesh(standGeometry(s.len, s.at === 'start' ? 0x3d7fc4 : roofs[k % roofs.length]), built);
     stand.position.set(s.x, groundAt(grid, s.x, s.y).h, s.y);
     // (the crowd's face toward the track)
     stand.rotation.y = -s.dir + (s.side < 0 ? Math.PI : 0);
+    stand.castShadow = stand.receiveShadow = true;
+    stand.updateMatrixWorld();
     scene.add(stand);
-    // flags on poles along its back, in the teams' colours
-    for (const along of [-0.35, 0, 0.35]) {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, STAND.flags - STAND.height, 4), new THREE.MeshLambertMaterial({ color: 0xc9ccd4 }));
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(13, 8).translate(6.5, 0, 0), new THREE.MeshLambertMaterial({ color: FLAG_COLORS[(k * 3 + Math.round(along * 3) + 1) % FLAG_COLORS.length], side: THREE.DoubleSide }));
-      // (in the stand's own space: its back is +x, away from the track; its length runs along z)
-      pole.position.set(STAND.depth / 2 - STAND.wall / 2, STAND.height + (STAND.flags - STAND.height) / 2, along * s.len);
-      flag.position.set(STAND.depth / 2 - STAND.wall / 2, STAND.flags - 4, along * s.len);
-      stand.add(pole, flag);
-      flags.push({ flag, phase: k * 1.7 + along * 5 });
+    // flags on the poles along its back, in the teams' colours
+    for (const along of STAND_FLAGS) {
+      flagMesh.setColorAt(flags.length, new THREE.Color(FLAG_COLORS[(k * 3 + Math.round(along * 3) + 1) % FLAG_COLORS.length]));
+      flags.push({ at: new THREE.Vector3(STAND.depth / 2 - STAND.wall / 2, STAND.flags - 4, along * s.len).applyMatrix4(stand.matrixWorld), turn: stand.rotation.y, phase: k * 1.7 + along * 5 });
     }
   });
+  /** The flags flapping in the wind, `t` s on. */
+  const flap = (t: number) => {
+    const m = new THREE.Matrix4();
+    flags.forEach((f, k) => flagMesh.setMatrixAt(k, m.makeRotationY(f.turn + Math.sin(t * 3 + f.phase) * 0.5 + Math.sin(t * 7.3 + f.phase) * 0.15).setPosition(f.at)));
+    flagMesh.instanceMatrix.needsUpdate = true;
+  };
+  flap(0);
+  // (all round the circuit, and a few triangles: always drawn)
+  flagMesh.frustumCulled = false;
+  if (flags.length) scene.add(flagMesh);
   // (a street circuit's town; at night in the city of lights, its neon-lit towers and landmarks instead)
   const neonCity = circuit.layout.neon ? buildNeonCity(scene, circuit) : undefined;
   const town = street && !circuit.layout.neon ? buildTown(scene, circuit) : undefined;
@@ -1084,7 +1018,7 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   const mt = circuit.layout.monsterTrucks;
   const trucks = mt ? buildMonsterTrucks(scene, circuit.grid, { x: mt.at[0], y: mt.at[1], angle: mt.angle }) : undefined;
   // (the crowd in every circuit's grandstands on its feet, cheering the cars by)
-  const crowds = buildCrowds(scene, circuit.grid, standsOf(circuit));
+  const crowds = buildCrowds(scene, circuit.grid, stands);
 
   const minimap = (mw: number, mh: number) => {
     const [mc, mx] = canvas(mw, mh);
@@ -1145,11 +1079,18 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
       moose?.animate(motionReduced() ? 0 : t);
       geese?.animate(motionReduced() ? undefined : t);
       // the flags flap in the wind
-      for (const f of flags) f.flag.rotation.y = Math.sin(t * 3 + f.phase) * 0.5 + Math.sin(t * 7.3 + f.phase) * 0.15;
+      flap(t);
     },
     gopher: gopher?.run,
     planes: planes?.run,
     yeti: yeti?.run,
+    setPitTeams: (racing) => {
+      const next = [...racing, ...TEAMS.filter((team) => !racing.includes(team))].slice(0, spots.length);
+      if (next.every((team, k) => team === atBoxes[k])) return;
+      atBoxes = next;
+      pits.geometry.dispose();
+      pits.geometry = pitsGeometry(circuit, spots, atBoxes, !!circuit.layout.pitRoof);
+    },
     stepScenery: (dt, cars, focus) => {
       petals?.(dt, cars, focus);
       gopher?.step(dt, cars, focus);
