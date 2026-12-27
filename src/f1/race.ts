@@ -2109,6 +2109,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     drawCars({
       race, looks, events: step.cars, track, grid, skids, deckSkids, particles, recorder, replayAt: replay?.t,
       pose: (i) => pose(race.entrants[i].car, i, alpha), dt, now: performance.now() / 1000,
+      grime: circuit.layout.desert || circuit.layout.dirt ? 1.6 : 1,
     });
     // the ghost: your record lap from the line, drawn where it was as far into its lap as you are into yours
     {

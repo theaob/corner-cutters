@@ -45,6 +45,8 @@ export interface CarsFrame {
   /** car `i` drawn between its last two steps */
   pose: (i: number) => { x: number; y: number; z: number; heading: number };
   dt: number;
+  /** how fast grime builds on the cars here: 1 on most circuits, more on sand and dirt */
+  grime?: number;
   /** s, page time (for the rear lights' blinking) */
   now: number;
 }
@@ -94,7 +96,9 @@ export function drawCars(f: CarsFrame): void {
     // the tyres' compound colour, and spray off a wet track from behind the car at speed
     l.mesh.userData.tyreMark.color.set(COMPOUNDS[e.tyres.compound].color);
     // grime builds up with the race: clean on the grid, filthy by the flag, a little more with every lap (and round it)
-    l.mesh.userData.dirt.value = Math.min(1, (e.progress.lap + e.progress.idx / track.samples.length) / Math.max(1, race.laps));
+    // (faster on sand and dirt; rain washes it off, a wet track keeping the cars nearly clean)
+    const built = Math.min(1, ((e.progress.lap + e.progress.idx / track.samples.length) / Math.max(1, race.laps)) * (f.grime ?? 1));
+    l.mesh.userData.dirt.value = built * (1 - 0.85 * Math.min(1, race.wetness));
     // the rear light: lit while the car slows (braking, or lifting at speed: the hybrid harvesting, as in F1), and on a
     // damp or wet track blinking besides, each car a little out of step with the rest
     const was = l.was ?? { speed, health: e.car.health };
