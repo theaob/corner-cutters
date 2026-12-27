@@ -196,6 +196,32 @@ export interface CarMesh extends THREE.Group {
   };
 }
 
+/** The soft dark patch under a car where it shuts the light from the road (contact ambient occlusion): drawn once, shared by every car. */
+let contactTexture: THREE.Texture | undefined;
+function contactShadow(width: number, length: number): THREE.Mesh {
+  if (!contactTexture) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const x = c.getContext('2d')!;
+    const g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
+    g.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    contactTexture = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(width + 6, length + 6).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: contactTexture, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: false }),
+  );
+  m.position.y = 0.2;
+  m.renderOrder = 1;
+  // (not part of the car's shape: no outline round it)
+  m.userData.contact = true;
+  return m;
+}
+
 /** Soft tiling noise, drawn once: the paint's roughness (a waxed shine, patchy) and its normal map (a faint orange peel). */
 let paintMaps: { normal: THREE.Texture; rough: THREE.Texture } | undefined;
 function paintTextures(): { normal: THREE.Texture; rough: THREE.Texture } {
@@ -434,6 +460,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   rainLight.visible = false;
   car.add(rainLight);
 
+  car.add(contactShadow(W, L));
   car.userData = { paint, dirt, tyreMark, rainLight, parts: { nose, wheels } };
   return car;
 }

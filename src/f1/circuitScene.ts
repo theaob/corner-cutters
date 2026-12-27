@@ -336,6 +336,28 @@ function paintAsphaltGrain(x: CanvasRenderingContext2D, pts: { x: number; y: num
   }
 }
 
+/**
+ * Ambient occlusion baked into the ground: a soft darkening along the foot of every barrier (tyre walls, the pit
+ * wall, the banking's concrete, the Wall of Champions), where the wall shuts out the sky. Painted once with the
+ * ground (multiplied on), so it costs nothing per frame.
+ */
+function paintWallOcclusion(x: CanvasRenderingContext2D, circuit: Circuit): void {
+  const { walls, pitWall, bankWall, champions } = barrierTiles(circuit);
+  const reach = T * 1.5;
+  x.save();
+  x.globalCompositeOperation = 'multiply';
+  for (const [i, j] of [...walls, ...pitWall, ...bankWall, ...champions]) {
+    const cx = (i + 0.5) * T;
+    const cy = (j + 0.5) * T;
+    const g = x.createRadialGradient(cx, cy, T * 0.3, cx, cy, reach);
+    g.addColorStop(0, 'rgb(132, 132, 140)');
+    g.addColorStop(1, 'rgb(255, 255, 255)');
+    x.fillStyle = g;
+    x.fillRect(cx - reach, cy - reach, reach * 2, reach * 2);
+  }
+  x.restore();
+}
+
 function paint(circuit: Circuit): HTMLCanvasElement {
   const { width: W, height: H, cells, track } = circuit;
   const [c, x] = canvas(W * T, H * T);
@@ -716,6 +738,7 @@ function paint(circuit: Circuit): HTMLCanvasElement {
     }
   }
   x.restore();
+  paintWallOcclusion(x, circuit);
   paintGroundNoise(x, c.width, c.height);
   return c;
 }
