@@ -91,24 +91,28 @@ export function groundRelief(colour: HTMLCanvasElement): { normal: HTMLCanvasEle
   const rx = own(rough);
   const rImg = rx.createImageData(w, h);
   const STRENGTH = 0.55;
+  /** the road's bumps as a fraction of the verge's */
+  const ROAD_RELIEF = 0.2;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * STRENGTH;
-      const dy = (hAt(x, y + 1) - hAt(x, y - 1)) * STRENGTH;
-      const len = Math.hypot(dx, dy, 1);
       const k = (y * w + x) * 4;
+      // road is dark and bluish-grey; everything else (grass, sand, gravel) is rough
+      const r = lum[k];
+      const g = lum[k + 1];
+      const b = lum[k + 2];
+      const roadish = (r + g + b) / 765 < 0.3 && Math.abs(r - g) < 14 ? 1 : 0;
+      // (the road is smooth: its bumps a fraction of the verge's, so it isn't coarse)
+      const relief = STRENGTH * (roadish ? ROAD_RELIEF : 1);
+      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * relief;
+      const dy = (hAt(x, y + 1) - hAt(x, y - 1)) * relief;
+      const len = Math.hypot(dx, dy, 1);
       nImg.data[k] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
       nImg.data[k + 1] = Math.round(((dy / len) * 0.5 + 0.5) * 255);
       nImg.data[k + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
       nImg.data[k + 3] = 255;
-      // road is dark and bluish-grey: patchy and shinier when wet (low), everything else rough (1)
-      const r = lum[k];
-      const g = lum[k + 1];
-      const b = lum[k + 2];
-      const brightness = (r + g + b) / 765;
-      const roadish = brightness < 0.3 && Math.abs(r - g) < 14 ? 1 : 0;
+      // (the road's roughness varies only gently: patches of a little more or less sheen)
       const patch = 0.5 + 0.5 * (height[0][y * w + x] * 0.6 + height[1][y * w + x] * 0.4);
-      const value = roadish ? 0.5 + 0.5 * patch : 1;
+      const value = roadish ? 0.78 + 0.17 * patch : 1;
       const byte = Math.round(Math.min(1, value) * 255);
       rImg.data[k] = rImg.data[k + 1] = rImg.data[k + 2] = byte;
       rImg.data[k + 3] = 255;
