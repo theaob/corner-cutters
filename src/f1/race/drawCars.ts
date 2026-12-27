@@ -93,6 +93,8 @@ export function drawCars(f: CarsFrame): void {
     l.fx.update(dt, then ? (then.condition ?? 'ok') : condition(e.car), particles, !then && ev.onRough && speed > 25 ? Math.min(1, speed / 120) : 0);
     // the tyres' compound colour, and spray off a wet track from behind the car at speed
     l.mesh.userData.tyreMark.color.set(COMPOUNDS[e.tyres.compound].color);
+    // grime builds up with the race: clean on the grid, filthy by the flag, a little more with every lap (and round it)
+    l.mesh.userData.dirt.value = Math.min(1, (e.progress.lap + e.progress.idx / track.samples.length) / Math.max(1, race.laps));
     // the rear light: lit while the car slows (braking, or lifting at speed: the hybrid harvesting, as in F1), and on a
     // damp or wet track blinking besides, each car a little out of step with the rest
     const was = l.was ?? { speed, health: e.car.health };

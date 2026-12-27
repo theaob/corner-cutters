@@ -185,6 +185,8 @@ export interface CarMesh extends THREE.Group {
   userData: {
     /** materials whose colour darkens as the car burns */
     paint: THREE.MeshLambertMaterial[];
+    /** how dirty the paint is (0 clean .. 1 filthy): the car's grime, built up by racing */
+    dirt: { value: number };
     /** the coloured band round each tyre's outer edge, marking its compound: set its colour */
     tyreMark: { color: THREE.Color };
     /** the red rain light at the back, for wet races: off (hidden) until shown */
@@ -192,6 +194,46 @@ export interface CarMesh extends THREE.Group {
     /** the parts a big crash can tear off: the nose (with the front wing) and each wheel (front left, front right, rear left, rear right) */
     parts: { nose: THREE.Group; wheels: THREE.Group[] };
   };
+}
+
+/**
+ * Procedural grime on a paint material: noise over the car's own surface (so it stays put as the car moves) browns
+ * and darkens the paint, thickest low down and at the back where the road throws it, in patches that grow as `dirt`
+ * (shared by the car's materials) rises. Every car shares one shader program, so no extra shaders compile.
+ */
+function addGrime(m: THREE.MeshLambertMaterial, dirt: { value: number }): void {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uDirt = dirt;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vGrimePos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGrimePos = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vGrimePos;
+uniform float uDirt;
+float grimeHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float grimeNoise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(grimeHash(i), grimeHash(i + vec3(1, 0, 0)), f.x), mix(grimeHash(i + vec3(0, 1, 0)), grimeHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(grimeHash(i + vec3(0, 0, 1)), grimeHash(i + vec3(1, 0, 1)), f.x), mix(grimeHash(i + vec3(0, 1, 1)), grimeHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  float n = grimeNoise(vGrimePos * 0.35) * 0.55 + grimeNoise(vGrimePos * 1.1) * 0.3 + grimeNoise(vGrimePos * 3.3) * 0.15;
+  // (more of it low down and toward the back, where the road throws it)
+  float low = clamp(1.0 - vGrimePos.y * 0.12, 0.0, 1.0);
+  float back = clamp(vGrimePos.z * 0.04 + 0.5, 0.0, 1.0);
+  float amount = clamp(uDirt * (0.35 + 0.9 * low + 0.5 * back) + (n - 0.55) * uDirt * 1.6, 0.0, 1.0);
+  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.48, 0.38, 0.27), amount * 0.9 * smoothstep(0.25, 0.7, n + uDirt * 0.3));
+}`,
+      );
+  };
+  m.customProgramCacheKey = () => 'grime';
 }
 
 /**
@@ -206,9 +248,12 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const { width: W, length: L } = carClass(id);
   const car = new THREE.Group() as CarMesh;
   const paint: THREE.MeshLambertMaterial[] = [];
+  /** how dirty the paint is, 0 (clean) to 1 (filthy): shared by every paint material of this car */
+  const dirt = { value: 0 };
   const mat = (color: THREE.ColorRepresentation) => {
     const m = lambert({ color });
     paint.push(m);
+    addGrime(m, dirt);
     return m;
   };
   const dark = lambert({ color: 0x111111 });
@@ -240,6 +285,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const painted = (tex: THREE.Texture) => {
     const m = lambert({ map: tex, color: 0xffffff });
     paint.push(m);
+    addGrime(m, dirt);
     return m;
   };
   // the pattern along the top of the tub, from the nose back
@@ -323,6 +369,6 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   rainLight.visible = false;
   car.add(rainLight);
 
-  car.userData = { paint, tyreMark, rainLight, parts: { nose, wheels } };
+  car.userData = { paint, dirt, tyreMark, rainLight, parts: { nose, wheels } };
   return car;
 }
