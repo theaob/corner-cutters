@@ -21,7 +21,7 @@ import { buildPlanes, type PlaneRun } from './planes';
 import { buildCoast } from './coast';
 import { buildVolcano } from './volcano';
 import { buildNeonCity, paintCityGlow } from './neonCity';
-import { buildStreetLights, nightLook, nightSky } from './night';
+import { buildStreetLights, nightLook, nightSky, paintFloodlight } from './night';
 import { buildCowStatue, statueOf } from './cowStatue';
 import { buildCrowds } from './crowd3d';
 import { GARAGE_ACROSS, PIT } from './pits';
@@ -864,7 +864,8 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   const painted = paint(circuit);
   // (relief from the same noise: a normal map for the sun to rake across, and a roughness map, the road shiny in patches when wet)
   const relief = groundRelief(painted, night ? 0.6 : undefined);
-  // (the city's neon on the streets by it: only colour, so painted once the relief's been read off the ground)
+  // (the floodlights' pools of light, and the city's neon on the streets by it: only light, so painted once the relief's been read off the ground)
+  const lightAt = night ? paintFloodlight(painted.getContext('2d')!, circuit) : undefined;
   if (circuit.layout.neon) paintCityGlow(painted.getContext('2d')!, circuit);
   const groundMap = pixelTexture(painted);
   const smooth = (c: HTMLCanvasElement, srgb = false) => {
@@ -905,9 +906,11 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   // (on dirt, hay bales instead: two straws)
   const dirtTrack = !!circuit.layout.dirt;
   // (at night the bands no brighter than the steel by them, near enough: under the lamps, white would dazzle)
-  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : night ? '#b02c38' : '#d8323c');
-  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : night ? '#bdbcca' : '#f4f4f8');
+  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : night ? '#e03a46' : '#d8323c');
+  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : night ? '#ffffff' : '#f4f4f8');
   const steel = new THREE.Color(night ? nightLook().barrier : '#b8bcc6');
+  // (at night each in the light the floodlights throw on it)
+  const floodlit = (c: THREE.Color, i: number, j: number) => (lightAt ? c.clone().multiply(new THREE.Color().setRGB(...lightAt((i + 0.5) * T, (j + 0.5) * T), THREE.SRGBColorSpace)) : c);
   // (a stack of tyres: eight sides, open at the bottom, which no one sees; chunked, so only those in view are drawn)
   const tyreShape = street ? new THREE.BoxGeometry(T, 9, T) : new THREE.CylinderGeometry(7, 7, 7, 8, 1, false);
   tyreShape.clearGroups();
@@ -920,7 +923,7 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
         const h = groundAt(grid, (i + 0.5) * T, (j + 0.5) * T).h;
         return {
           matrix: new THREE.Matrix4().makeTranslation((i + 0.5) * T, h + (street ? 4.5 : 3.5), (j + 0.5) * T),
-          color: street ? ((i + j) % 6 === 0 ? red : (i + j) % 6 === 3 ? white : steel) : (i + j) % 2 === 0 ? red : white,
+          color: floodlit(street ? ((i + j) % 6 === 0 ? red : (i + j) % 6 === 3 ? white : steel) : (i + j) % 2 === 0 ? red : white, i, j),
         };
       }),
     ),

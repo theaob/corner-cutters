@@ -1,10 +1,10 @@
 // The city of lights round a street circuit at night (layout.neon: Neon
 // Strip's): hotel and casino towers on the town's plots behind the barriers,
-// dark glass with a window lit here and there. The neon's kept for a few of
-// them (a band round the top, a sign down the front), a district at a time in
-// its own pair of colours, so the city glows behind the race and doesn't
-// outshine it; what neon there is spills softly onto the roofs, walls and
-// streets by it. And the landmarks: a giant sphere of lights, its colours
+// dark glass with a window lit here and there, and on many of them neon in
+// every colour: bands of bulbs chasing round the top, signs down the front,
+// walls washed with coloured light from below. Each light's kept low, so the
+// city's colourful behind the race and doesn't outshine it; it spills softly
+// onto the roofs, walls and streets by it. And the landmarks: a giant sphere of lights, its colours
 // swirling; a great observation wheel, lit round its rim, turning slowly; and
 // a black glass pyramid with a beam of light straight up from its tip. None hides the track from the camera (the towers
 // as the town's do; the landmarks tested). Engine-free (their spots and
@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { groundAt } from '../engine/sim';
 import { motionReduced } from './access';
 import { HALF_WIDTH, type Circuit } from './circuit';
+import { VEGAS } from './night';
 import type { Pt } from './racing';
 import { seeOver, townBlocks, type Block } from './town3d';
 
@@ -30,10 +31,6 @@ export const NEON = {
   tile: 600,
 };
 
-/** The districts' neon: a pair of colours each, that go together. */
-const DISTRICTS = [[0xff3fa8, 0x9a4cff], [0x2fd8ff, 0x3f6cff], [0xffa23f, 0xff5a4a]];
-/** px across a district */
-const DISTRICT = 520;
 const GLASS = [0x1a1830, 0x22183a, 0x141e30, 0x241a30, 0x16222a];
 
 /** How bright the city is (1: a light's own colour in full). */
@@ -43,7 +40,9 @@ const SHINE = {
   sign: 0.75,
   /** what spills from them onto the roof and the wall below, and from the street up the walls */
   spill: 0.1,
-  street: 0.035,
+  street: 0.03,
+  /** a washed wall, at its foot */
+  wash: 0.42,
   /** the lit windows */
   window: 0.34,
   /** the wheel's rim and the pyramid's edges; its beam, and the halo round it (how solid) */
@@ -53,22 +52,27 @@ const SHINE = {
   halo: 0.06,
 };
 
-/** A tower's neon: its district's colour, and what it wears (most wear none). */
+/** A tower's neon: its colours, and what it wears. */
 export interface TowerNeon {
+  /** the band round its top and the wash up its walls; and its sign's and every other bulb's */
   color: number;
+  second: number;
   crown: boolean;
   sign: boolean;
+  /** its walls washed with light from the street up */
+  wash: boolean;
 }
 
-/** The neon on a tower: on about one in four a band round its top, on one in six a sign down its front. The same each time. */
+/** The neon on a tower: a band round the top on about two in five, a sign down the front on one in four, washed walls on one in three, in any two of the city's colours. The same each time. */
 export function towerNeon(b: { x: number; y: number; h: number }): TowerNeon {
-  const dice = (x: number, y: number, k: number) => {
-    const v = Math.sin(Math.round(x) * 12.9898 + Math.round(y) * 78.233 + k * 37.719) * 43758.5453;
+  const dice = (k: number) => {
+    const v = Math.sin(Math.round(b.x) * 12.9898 + Math.round(b.y) * 78.233 + k * 37.719) * 43758.5453;
     return v - Math.floor(v);
   };
-  const pair = DISTRICTS[Math.floor(dice(Math.floor(b.x / DISTRICT), Math.floor(b.y / DISTRICT), 1) * DISTRICTS.length)];
-  const worn = dice(b.x, b.y, 2);
-  return { color: pair[dice(b.x, b.y, 3) < 0.65 ? 0 : 1], crown: worn < 0.25, sign: b.h > 30 && worn > 0.16 && worn < 0.33 };
+  const first = Math.floor(dice(1) * VEGAS.length);
+  const second = (first + 1 + Math.floor(dice(2) * (VEGAS.length - 1))) % VEGAS.length;
+  const worn = dice(3);
+  return { color: VEGAS[first], second: VEGAS[second], crown: worn < 0.4, sign: b.h > 30 && worn > 0.25 && worn < 0.52, wash: worn > 0.34 && worn < 0.68 };
 }
 
 /** The landmarks' spots (on the map; none at a circuit without them). */
@@ -117,7 +121,8 @@ export function paintCityGlow(x: CanvasRenderingContext2D, circuit: Circuit): vo
   x.globalCompositeOperation = 'lighter';
   for (const b of towersOf(circuit)) {
     const n = towerNeon(b);
-    if (n.crown || n.sign) pool(b.x, b.y + b.d / 4, 62, n.color, 0.32);
+    if (n.crown || n.wash) pool(b.x, b.y + b.d / 4, 62, n.color, 0.3);
+    else if (n.sign) pool(b.x, b.y + b.d / 2, 50, n.second, 0.3);
   }
   const n = neonOf(circuit);
   if (n) {
@@ -133,7 +138,7 @@ type P = [number, number, number];
 /**
  * Lit shapes gathered into one geometry, for `cityMaterial`: each corner with its colour, the light it gives off
  * itself (`glow`), and where on a wall of windows it is (`pane`: bays across, storeys up, and the wall's own number,
- * 0 for a face without windows).
+ * 0 for a face without windows; -1 for a band of bulbs, chasing along the first of the three).
  */
 class LitShapes {
   private readonly at: number[] = [];
@@ -157,7 +162,7 @@ class LitShapes {
   }
 
   /** Any shape, all one colour and glow (freed once it's in). */
-  add(shape: THREE.BufferGeometry, colour: THREE.Color, glow = NONE): void {
+  add(shape: THREE.BufferGeometry, colour: THREE.Color, glow = NONE, chasing = false): void {
     const g = shape.index ? shape.toNonIndexed() : shape;
     const { position, normal } = g.attributes;
     for (let k = 0; k < position.count; k++) {
@@ -165,13 +170,13 @@ class LitShapes {
       this.normals.push(normal.getX(k), normal.getY(k), normal.getZ(k));
       this.colours.push(colour.r, colour.g, colour.b);
       this.glows.push(glow.r, glow.g, glow.b);
-      this.panes.push(0, 0, 0);
+      this.panes.push(...(chasing ? [position.getX(k) + position.getZ(k), 0, -1] : [0, 0, 0]));
     }
     shape.dispose();
   }
 
-  box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.Color, glow = NONE): void {
-    this.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), colour, glow);
+  box(w: number, h: number, d: number, x: number, y: number, z: number, colour: THREE.Color, glow = NONE, chasing = false): void {
+    this.add(new THREE.BoxGeometry(w, h, d).translate(x, y, z), colour, glow, chasing);
   }
 
   geometry(): THREE.BufferGeometry {
@@ -194,7 +199,7 @@ function cityMaterial(time: { value: number }): THREE.MeshLambertMaterial {
       .replace('#include <common>', `#include <common>
 uniform float uTime; varying vec3 vGlow; varying vec3 vPane;
 float dice(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }`)
-      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vGlow;
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vPane.z < -0.5 ? vGlow * (0.4 + 0.75 * step(0.45, fract(vPane.x / 9.0 - uTime * 0.7))) : vGlow;
 if (vPane.z > 0.5) {
   vec2 cell = floor(vPane.xy), in1 = fract(vPane.xy);
   float wall = floor(vPane.z + 0.5);
@@ -211,7 +216,7 @@ if (vPane.z > 0.5) {
   return m;
 }
 
-/** The sphere's skin: small lamps in rows, ribbons of violet, pink and teal winding slowly round it over the dark. */
+/** The sphere's skin: small lamps in rows, ribbons of every colour winding slowly round it over the dark. */
 function sphereMaterial(time: { value: number }): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff });
   m.onBeforeCompile = (shader) => {
@@ -224,10 +229,11 @@ vec3 ball = normalize(vBall);
 float round1 = atan(ball.z, ball.x), up1 = asin(clamp(ball.y, -1.0, 1.0));
 float wind = sin(round1 * 2.0 + up1 * 3.0 + uTime * 0.25) + sin(up1 * 4.0 - round1 * 3.0 - uTime * 0.17);
 float ribbon = smoothstep(0.1, 0.95, 0.5 + 0.5 * sin(wind * 2.0 + uTime * 0.12));
-vec3 hue = mix(vec3(0.75, 0.06, 0.42), vec3(0.04, 0.42, 0.6), 0.5 + 0.5 * sin(wind * 1.3 + uTime * 0.09));
+vec3 hue = 0.5 + 0.5 * cos(6.2832 * (wind * 0.22 + uTime * 0.03 + vec3(0.0, 0.33, 0.67)));
+hue *= hue;
 vec2 lamp = fract(vec2(round1 * 28.0 / 3.14159265, up1 * 28.0 / 3.14159265)) - 0.5;
 float bulb = 0.55 + 0.45 * smoothstep(0.5, 0.2, length(lamp));
-diffuseColor.rgb = mix(vec3(0.035, 0.015, 0.1), hue * 0.62, ribbon) * bulb;`);
+diffuseColor.rgb = mix(vec3(0.035, 0.015, 0.1), hue * 0.6, ribbon) * bulb;`);
   };
   m.customProgramCacheKey = () => 'neon-sphere';
   return m;
@@ -237,13 +243,14 @@ diffuseColor.rgb = mix(vec3(0.035, 0.015, 0.1), hue * 0.62, ribbon) * bulb;`);
 function addTower(city: LitShapes, b: Block, foot: number, k: number): void {
   const n = towerNeon(b);
   const neon = new THREE.Color(n.color);
+  const second = new THREE.Color(n.second);
   const glass = new THREE.Color(GLASS[k % GLASS.length]);
   const top = foot + b.h;
   const [x0, x1, z0, z1] = [b.x - b.w / 2, b.x + b.w / 2, b.y - b.d / 2, b.y + b.d / 2];
   const spill = n.crown ? neon.clone().multiplyScalar(SHINE.spill) : NONE;
-  const street = neon.clone().multiplyScalar(n.crown || n.sign ? SHINE.street * 2 : SHINE.street);
+  const street = n.wash ? neon.clone().multiplyScalar(SHINE.wash) : second.clone().multiplyScalar(SHINE.street);
   // the walls, in three bands: lit a little by the street at the foot, and by the neon (if any) at the top
-  const low = Math.min(12, b.h * 0.4);
+  const low = n.wash ? b.h * 0.6 : Math.min(12, b.h * 0.4);
   const high = Math.min(10, b.h * 0.4);
   const bands: [number, number, THREE.Color, THREE.Color][] = [[0, low, street, NONE], [low, b.h - high, NONE, NONE], [b.h - high, b.h, NONE, spill]];
   const sides: [P, P, P][] = [
@@ -291,19 +298,21 @@ function addTower(city: LitShapes, b: Block, foot: number, k: number): void {
   // its neon
   if (n.crown) {
     const lit = neon.clone().multiplyScalar(SHINE.crown);
+    const chasing = k % 2 === 0;
     for (const e of [-1, 1]) {
-      city.box(b.w + 1.2, 1.2, 1.2, b.x, top - 0.6, b.y + (e * b.d) / 2, NONE, lit);
-      city.box(1.2, 1.2, b.d + 1.2, b.x + (e * b.w) / 2, top - 0.6, b.y, NONE, lit);
+      city.box(b.w + 1.2, 1.2, 1.2, b.x, top - 0.6, b.y + (e * b.d) / 2, NONE, lit, chasing);
+      city.box(1.2, 1.2, b.d + 1.2, b.x + (e * b.w) / 2, top - 0.6, b.y, NONE, lit, chasing);
     }
   }
   if (n.sign) {
-    const lit = neon.clone().multiplyScalar(SHINE.sign);
+    const lit = second.clone().multiplyScalar(SHINE.sign);
+    const other = new THREE.Color(k % 4 === 1 ? 0xfff2d8 : n.second).multiplyScalar(SHINE.sign);
     const x = b.x + (k % 2 ? 1 : -1) * b.w * 0.36;
     // (a sign of a few letters' blocks one over another, in a dark frame)
     const [y0, y1] = [foot + b.h * 0.3, foot + b.h * 0.86];
     city.box(5, y1 - y0 + 2, 1.6, x, (y0 + y1) / 2, z1 + 0.8, new THREE.Color(0x14121f));
     const letters = Math.max(2, Math.floor((y1 - y0) / 5));
-    for (let j = 0; j < letters; j++) city.box(3.2, 3.2, 0.8, x, y0 + ((j + 0.5) / letters) * (y1 - y0), z1 + 1.8, NONE, lit);
+    for (let j = 0; j < letters; j++) city.box(3.2, 3.2, 0.8, x, y0 + ((j + 0.5) / letters) * (y1 - y0), z1 + 1.8, NONE, j % 2 ? other : lit);
   }
 }
 
@@ -337,11 +346,12 @@ export function buildNeonCity(scene: THREE.Scene, circuit: Circuit): (dt: number
   const legs = new LitShapes();
   for (const side of [-1, 1]) legs.add(new THREE.BoxGeometry(3, hub - foot + 4, 3).translate(0, -(hub - foot) / 2, 0).rotateZ(side * 0.18).translate(side * 14, 0, 0), steel);
   const spin = new LitShapes();
-  const pink = new THREE.Color(DISTRICTS[0][0]);
-  spin.add(new THREE.TorusGeometry(NEON.wheel, 1.4, 6, 48), NONE, pink.clone().multiplyScalar(SHINE.wheel));
   for (let k = 0; k < 16; k++) {
     const a = (k / 16) * Math.PI * 2;
-    spin.add(new THREE.BoxGeometry(0.8, NEON.wheel, 0.8).translate(0, NEON.wheel / 2, 0).rotateZ(a), steel, pink.clone().multiplyScalar(0.03));
+    const color = new THREE.Color(VEGAS[k % VEGAS.length]);
+    // (its stretch of the rim, and the spoke to it, in a colour of their own)
+    spin.add(new THREE.TorusGeometry(NEON.wheel, 1.4, 6, 4, Math.PI / 8).rotateZ(a), NONE, color.clone().multiplyScalar(SHINE.wheel));
+    spin.add(new THREE.BoxGeometry(0.8, NEON.wheel, 0.8).translate(0, NEON.wheel / 2, 0).rotateZ(a - Math.PI / 2), steel, color.clone().multiplyScalar(0.06));
     spin.add(new THREE.SphereGeometry(4.5, 8, 6).translate(Math.cos(a) * NEON.wheel, Math.sin(a) * NEON.wheel, 0), steel, new THREE.Color(k % 2 ? 0x9af0ff : 0xffd890).multiplyScalar(SHINE.wheel * 0.7));
   }
   const spinning = new THREE.Mesh(spin.geometry(), lights);
