@@ -62,9 +62,10 @@ export function paintGroundNoise(x: CanvasRenderingContext2D, w: number, h: numb
  * The ground's relief, drawn from the same noise as its colour: a tangent-space normal map (the noise as a bumpy
  * surface, so the sun rakes across grass, sand and asphalt) and a roughness map (the road's shiny and dull
  * patches; grass and sand always rough). Both at half the ground's size and smoothly filtered: they carry only
- * soft relief, so that costs a quarter of the memory. `colour` is the painted ground, to tell road from verge.
+ * soft relief, so that costs a quarter of the memory. `colour` is the painted ground, to tell road from
+ * verge: the road's no brighter than `road` (0 … 1; at night it's painted lit, so brighter).
  */
-export function groundRelief(colour: HTMLCanvasElement): { normal: HTMLCanvasElement; rough: HTMLCanvasElement } {
+export function groundRelief(colour: HTMLCanvasElement, road = 0.3): { normal: HTMLCanvasElement; rough: HTMLCanvasElement } {
   const w = Math.max(1, colour.width >> 1);
   const h = Math.max(1, colour.height >> 1);
   const own = (c: HTMLCanvasElement) => {
@@ -100,7 +101,7 @@ export function groundRelief(colour: HTMLCanvasElement): { normal: HTMLCanvasEle
       const r = lum[k];
       const g = lum[k + 1];
       const b = lum[k + 2];
-      const roadish = (r + g + b) / 765 < 0.3 && Math.abs(r - g) < 14 ? 1 : 0;
+      const roadish = (r + g + b) / 765 < road && Math.abs(r - g) < 14 ? 1 : 0;
       // (the road is smooth: its bumps a fraction of the verge's, so it isn't coarse)
       const relief = STRENGTH * (roadish ? ROAD_RELIEF : 1);
       const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * relief;

@@ -10,8 +10,8 @@ import type { SkyState } from '../engine/render/daylight';
 import { HALF_WIDTH, type Circuit } from './circuit';
 
 export const NIGHT = {
-  /** the glow (bloom) at night, stronger than by day: the neon and the lamps shine */
-  bloom: 0.7,
+  /** the glow (bloom) at night, a little stronger than by day: the neon and the lamps shine, softly */
+  bloom: 0.45,
   /** px between lamps along each side, and px out past the track's edge they stand */
   lampEvery: 150,
   lampOut: 14,
@@ -32,8 +32,8 @@ export interface NightLook {
   town: { pavement: string; joint: string; town: string; townDot: string };
 }
 export const NIGHT_LOOKS: Record<string, NightLook> = {
-  // floodlit: a bright, even warm-grey road, deep blue all round
-  a: { road: { base: '#a09cb0', light: ['#bcb8c9', '#cbc7d6', '#aaa6b8'], dark: ['#827e92', '#8b8799'] }, barrier: '#e9e6f2', glow: { color: 0xffe2bc, intensity: 0.3 }, sky: { background: 0x15133a, sky: 0x7a7ad0, ground: 0x6a4658 }, lamp: 0xffe6b8, town: { pavement: '#46465e', joint: '#3a3a52', town: '#13112c', townDot: '#1a1838' } },
+  // floodlit: an even grey road, lighter than all round it but easy on the eyes, deep blue about it
+  a: { road: { base: '#7b7987', light: ['#8c8a97', '#9593a0', '#82808d'], dark: ['#686673', '#6e6c79'] }, barrier: '#a3a2b2', glow: { color: 0xffe2bc, intensity: 0.24 }, sky: { background: 0x15133a, sky: 0x7a7ad0, ground: 0x6a4658 }, lamp: 0xffd9a0, town: { pavement: '#35354a', joint: '#2b2b3f', town: '#13112c', townDot: '#1a1838' } },
   // warm sodium: an amber road, orange on the kerbs and walls
   b: { road: { base: '#a89684', light: ['#c4b19c', '#d2bfa8', '#b3a08c'], dark: ['#857462', '#8e7d6a'] }, barrier: '#e2d6c6', glow: { color: 0xffbe70, intensity: 0.34 }, sky: { background: 0x120a1c, sky: 0x6a4a9a, ground: 0x1d1430 }, lamp: 0xffc070, town: { pavement: '#4a4056', joint: '#3e3449', town: '#17102a', townDot: '#1e1634' } },
   // cool LED: a crisp cool-white road, near-black round it

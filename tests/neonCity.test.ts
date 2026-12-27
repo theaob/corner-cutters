@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { carClass } from '../src/engine/driving';
 import { HALF_WIDTH, buildCircuit } from '../src/f1/circuit';
 import { LAYOUTS, VEGAS } from '../src/f1/layouts';
-import { NEON, landmarkHides, neonOf, towersOf } from '../src/f1/neonCity';
+import { NEON, buildNeonCity, landmarkHides, neonOf, towerNeon, towersOf } from '../src/f1/neonCity';
 import { NIGHT, lampsOf, nightSky, buildStreetLights } from '../src/f1/night';
 import { lineCornerSpeed, lineDecel } from '../src/f1/racing';
 import { standsOf } from '../src/f1/stands';
@@ -80,6 +80,32 @@ describe('the city of lights round Neon Strip', () => {
       for (const q of c.pit.points) expect(Math.hypot(q.x - b.x, q.y - b.y)).toBeGreaterThanOrEqual(100);
     }
     for (const s of standsOf(c)) for (const b of towers) expect(Math.abs(s.x - b.x) > (b.w + 20) / 2 || Math.abs(s.y - b.y) > (b.d + 20) / 2).toBe(true);
+  });
+
+  it('keeps its neon to a few of the towers, so the city never outshines the road', () => {
+    const towers = towersOf(c);
+    const neon = towers.map(towerNeon);
+    const share = (f: (n: (typeof neon)[number]) => boolean) => neon.filter(f).length / neon.length;
+    expect(share((n) => n.crown)).toBeGreaterThan(0.12);
+    expect(share((n) => n.crown)).toBeLessThan(0.35);
+    expect(share((n) => n.crown || n.sign)).toBeLessThan(0.45);
+    // (the same each time: the glow on the streets is painted apart from the towers)
+    expect(towers.map(towerNeon)).toEqual(neon);
+  });
+
+  it('is drawn a few meshes at a time, none lighting anything else', () => {
+    const scene = new THREE.Scene();
+    const step = buildNeonCity(scene, c);
+    step(0.1);
+    let meshes = 0;
+    scene.traverse((o) => {
+      expect(o instanceof THREE.Light).toBe(false);
+      if (o instanceof THREE.Mesh) {
+        meshes++;
+        expect(Array.isArray(o.material)).toBe(false);
+      }
+    });
+    expect(meshes).toBeLessThan(60);
   });
 
   it('has its landmarks by the track, clear of it, hiding none of it from the camera', () => {

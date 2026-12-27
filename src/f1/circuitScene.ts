@@ -20,7 +20,7 @@ import { buildMonsterTrucks } from './monsterTrucks';
 import { buildPlanes, type PlaneRun } from './planes';
 import { buildCoast } from './coast';
 import { buildVolcano } from './volcano';
-import { buildNeonCity } from './neonCity';
+import { buildNeonCity, paintCityGlow } from './neonCity';
 import { buildStreetLights, nightLook, nightSky } from './night';
 import { buildCowStatue, statueOf } from './cowStatue';
 import { buildCrowds } from './crowd3d';
@@ -862,9 +862,11 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   geo.computeVertexNormals();
   const tint = new THREE.Color(weather.groundTint);
   const painted = paint(circuit);
-  const groundMap = pixelTexture(painted);
   // (relief from the same noise: a normal map for the sun to rake across, and a roughness map, the road shiny in patches when wet)
-  const relief = groundRelief(painted);
+  const relief = groundRelief(painted, night ? 0.6 : undefined);
+  // (the city's neon on the streets by it: only colour, so painted once the relief's been read off the ground)
+  if (circuit.layout.neon) paintCityGlow(painted.getContext('2d')!, circuit);
+  const groundMap = pixelTexture(painted);
   const smooth = (c: HTMLCanvasElement, srgb = false) => {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -902,8 +904,9 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   // (a street circuit: steel barriers, grey with red and white bands, in place of tyre stacks)
   // (on dirt, hay bales instead: two straws)
   const dirtTrack = !!circuit.layout.dirt;
-  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : '#d8323c');
-  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : '#f4f4f8');
+  // (at night the bands no brighter than the steel by them, near enough: under the lamps, white would dazzle)
+  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : night ? '#b02c38' : '#d8323c');
+  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : night ? '#bdbcca' : '#f4f4f8');
   const steel = new THREE.Color(night ? nightLook().barrier : '#b8bcc6');
   // (a stack of tyres: eight sides, open at the bottom, which no one sees; chunked, so only those in view are drawn)
   const tyreShape = street ? new THREE.BoxGeometry(T, 9, T) : new THREE.CylinderGeometry(7, 7, 7, 8, 1, false);
@@ -945,7 +948,8 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   }
   // the pits: the garages, a row behind the pit lane, one open front facing each box, and the wall between the lane and
   // the track with the teams' stands on it, all one mesh (venue3d.ts)
-  const built = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // (at night dimmed a little: their white roofs would dazzle by the road)
+  const built = new THREE.MeshLambertMaterial({ vertexColors: true, color: night ? 0xa8a6ba : 0xffffff });
   const spots = garageSpots(circuit);
   /** the teams at the boxes: the race's own first, then others to fill them */
   let atBoxes: Team[] = TEAMS.slice(0, spots.length);
