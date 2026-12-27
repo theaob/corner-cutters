@@ -443,14 +443,74 @@ function palmsOf(circuit: Circuit): Tree[] {
   return out;
 }
 
+/** `g` with a shade on its vertices, from `low` at its foot to `high` at its top: light falling on a crown from above. */
+function shaded(g: THREE.BufferGeometry, low: number, high: number): THREE.BufferGeometry {
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  const at = g.getAttribute('position');
+  const c = new Float32Array(at.count * 3);
+  for (let k = 0; k < at.count; k++) c.fill(low + ((high - low) * (at.getY(k) - min.y)) / (max.y - min.y), k * 3, k * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+/** Rough balls run together, less the faces wholly inside another of them, which no one sees. */
+function outerFaces(lumps: { r: number; flat: number; at: THREE.Vector3 }[]): THREE.BufferGeometry {
+  const faces: number[] = [];
+  const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const l of lumps) {
+    const g = new THREE.IcosahedronGeometry(l.r, 0).scale(1, l.flat, 1).translate(l.at.x, l.at.y, l.at.z);
+    const at = g.getAttribute('position');
+    for (let k = 0; k < at.count; k += 3) {
+      corner.forEach((v, n) => v.fromBufferAttribute(at, k + n));
+      // (0.79: how near a ball's flat faces come to its middle)
+      const hidden = lumps.some((o) => o !== l && corner.every((v) => Math.hypot(v.x - o.at.x, (v.y - o.at.y) / o.flat, v.z - o.at.z) < o.r * 0.79));
+      if (!hidden) for (const v of corner) faces.push(v.x, v.y, v.z);
+    }
+    g.dispose();
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(faces, 3));
+  out.computeVertexNormals();
+  return out;
+}
+
+/** A palm's leaf along +x, `length` long: folded along its rib, rising by `lift` and drooping to a point. Seen from both sides. */
+function frond(length: number, lift: number): THREE.BufferGeometry {
+  // along it: how far, how high, how wide each side, and its shade
+  const ribs = [
+    [0, 0, 0.012, 0.7],
+    [0.4, lift * 0.45, 0.05, 1],
+    [0.78, lift * 0.1, 0.036, 1.1],
+    [1, -lift * 0.75, 0, 1.15],
+  ];
+  const at: number[] = [];
+  const shade: number[] = [];
+  const put = (k: number, side: number) => {
+    const [d, y, w, c] = ribs[k];
+    // (its edges hang below its rib)
+    at.push(d * length, y * length * 1.6 - Math.abs(side) * w * 0.45, side * w);
+    shade.push(c, c, c);
+  };
+  for (let k = 0; k + 1 < ribs.length; k++) {
+    for (const side of [-1, 1]) {
+      const quad: [number, number][] = side < 0 ? [[k, 0], [k + 1, 0], [k, -1], [k + 1, 0], [k + 1, -1], [k, -1]] : [[k, 0], [k, 1], [k + 1, 0], [k + 1, 0], [k, 1], [k + 1, 1]];
+      // (at the tip its two edges meet: one triangle)
+      for (const [n, s] of k + 2 === ribs.length ? quad.slice(0, 3) : quad) put(n, s);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(shade, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
 /** The trees' shapes, 1 px tall at their foot (scaled up per tree): a spruce's three tiers, a broadleaf's round crown, a trunk. */
 function shapes() {
-  const tiers = [
-    new THREE.ConeGeometry(FOREST.crown, 0.5, 6).translate(0, 0.42, 0),
-    new THREE.ConeGeometry(FOREST.crown * 0.78, 0.42, 6).translate(0, 0.64, 0),
-    new THREE.ConeGeometry(FOREST.crown * 0.52, 0.34, 6).translate(0, 0.84, 0),
-  ];
-  const spruce = mergeGeometries(tiers)!;
+  // (open underneath, where no camera goes, each tier turned a little from the one below; shaded from dark under the boughs to light at the tip)
+  const tier = (r: number, h: number, y: number, turn: number) => shaded(new THREE.ConeGeometry(r, h, 6, 1, true).rotateY(turn).translate(0, y, 0), 0.62, 1.12);
+  const spruce = mergeGeometries([tier(FOREST.crown, 0.5, 0.42, 0), tier(FOREST.crown * 0.78, 0.42, 0.64, 0.5), tier(FOREST.crown * 0.52, 0.34, 0.84, 1)])!;
   // (the snow on a spruce's boughs: a cap on each tier, over its upper part, a shade wider so it shows)
   const snow = mergeGeometries([
     new THREE.ConeGeometry(FOREST.crown * 0.7, 0.3, 6).translate(0, 0.52, 0),
@@ -459,27 +519,23 @@ function shapes() {
   ])!;
   // (a broadleaf's crown: a main lump and two smaller ones tucked against it, so its outline is lumpy, not a single ball)
   const c9 = FOREST.crown * 0.9;
-  const broadleaf = mergeGeometries([
-    new THREE.IcosahedronGeometry(c9 * 0.9, 0).scale(1, 0.85, 1).translate(0, 0.66, 0),
-    new THREE.IcosahedronGeometry(c9 * 0.55, 0).translate(c9 * 0.55, 0.56, c9 * 0.15),
-    new THREE.IcosahedronGeometry(c9 * 0.5, 0).translate(-c9 * 0.45, 0.78, -c9 * 0.3),
-  ])!;
-  const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.36, 5).translate(0, 0.18, 0);
-  // a palm: a slender trunk leaning a little and curving back up (two pieces), and at its top a crown of seven
-  // fronds, each a long flat leaf rising from the top and drooping at its tip (two pieces), round a few dates
+  const lumps = [
+    { r: c9 * 0.9, flat: 0.85, at: new THREE.Vector3(0, 0.66, 0) },
+    { r: c9 * 0.55, flat: 1, at: new THREE.Vector3(c9 * 0.55, 0.56, c9 * 0.15) },
+    { r: c9 * 0.5, flat: 1, at: new THREE.Vector3(-c9 * 0.45, 0.78, -c9 * 0.3) },
+  ];
+  const broadleaf = shaded(outerFaces(lumps), 0.68, 1.1);
+  const trunk = new THREE.CylinderGeometry(0.05, 0.07, 0.36, 5, 1, true).translate(0, 0.18, 0);
+  // a palm: a slender trunk leaning a little and curving back up (two pieces), and at its top a crown of nine
+  // fronds, each a leaf folded along its rib, rising from the top and drooping to a point, round a few dates
   const lean = 0.1;
   const palmTrunk = mergeGeometries([
-    new THREE.CylinderGeometry(0.028, 0.042, 0.5, 5).rotateZ(-lean).translate(0.025, 0.25, 0),
-    new THREE.CylinderGeometry(0.024, 0.03, 0.42, 5).rotateZ(lean * 0.4).translate(0.04, 0.7, 0),
+    new THREE.CylinderGeometry(0.028, 0.042, 0.5, 5, 1, true).rotateZ(-lean).translate(0.025, 0.25, 0),
+    new THREE.CylinderGeometry(0.024, 0.03, 0.42, 5, 1, true).rotateZ(lean * 0.4).translate(0.04, 0.7, 0),
   ])!;
   const top = new THREE.Vector3(0.03, 0.9, 0);
   const fronds: THREE.BufferGeometry[] = [];
-  for (let k = 0; k < 7; k++) {
-    const turn = (k / 7) * Math.PI * 2;
-    const inner = new THREE.BoxGeometry(PALMS.crown * 0.6, 0.012, 0.07).translate(PALMS.crown * 0.3, 0, 0).rotateZ(0.25);
-    const outer = new THREE.BoxGeometry(PALMS.crown * 0.5, 0.01, 0.055).translate(PALMS.crown * 0.25, 0, 0).rotateZ(-0.55).translate(PALMS.crown * 0.6 * Math.cos(0.25), PALMS.crown * 0.6 * Math.sin(0.25), 0);
-    fronds.push(mergeGeometries([inner, outer])!.rotateY(turn + (k % 2) * 0.2).translate(top.x, top.y, top.z));
-  }
+  for (let k = 0; k < 9; k++) fronds.push(frond(PALMS.crown * (k % 2 ? 0.94 : 1.06), k % 2 ? 0.12 : 0.2).rotateY((k / 9) * Math.PI * 2).translate(top.x, top.y, top.z));
   const palm = mergeGeometries(fronds)!;
   const dates = new THREE.IcosahedronGeometry(0.035, 0).translate(top.x, top.y - 0.03, top.z);
   // (a boulder: a rough lump, wider than it's high, sunk a little into the ground)
@@ -494,8 +550,9 @@ export function buildForest(scene: THREE.Scene, circuit: Circuit): Tree[] {
   const geo = shapes();
   const crown = new THREE.MeshLambertMaterial({ color: 0xffffff });
   // (leaves: the sun glows through them. The boulders, in `crown` too, don't)
-  const leaves = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  addTranslucency(leaves, { strength: 0.8 });
+  // (their shadows drawn from both sides of each face: the crowns are open underneath)
+  const leaves = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide });
+  addTranslucency(leaves, { strength: 0.5 });
   const bark = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
   const palmBark = new THREE.MeshLambertMaterial({ color: 0x9a7a52 });
   const dates = new THREE.MeshLambertMaterial({ color: 0x8a4a22 });
