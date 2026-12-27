@@ -5,6 +5,7 @@
 // its rear light (lit while it slows, blinking in the wet), sparks off a hit or
 // a hard landing, and spray off a wet track.
 
+import type { FogVolume } from '../../engine/render/fogVolume';
 import { bodyTilt, condition, speedOf, type StepEvents } from '../../engine/driving';
 import type { CarFx, Particles, SkidLayer } from '../../engine/render/effects';
 import type { CarMesh } from '../../engine/render/vehicles3d';
@@ -39,6 +40,8 @@ export interface CarsFrame {
   skids: SkidLayer;
   deckSkids?: SkidLayer;
   particles: Particles;
+  /** the dust and water-wash fog behind the cars */
+  fog?: FogVolume;
   /** the replay's recording, and the race time it's showing (undefined: live) */
   recorder: ReplayRecorder;
   replayAt?: number;
@@ -55,7 +58,7 @@ export interface CarsFrame {
 const MUD = { rate: 12, slide: 16 };
 
 export function drawCars(f: CarsFrame): void {
-  const { race, looks, track, grid, skids, deckSkids, particles, dt } = f;
+  const { race, looks, track, grid, skids, deckSkids, particles, dt, fog } = f;
   const replay = f.replayAt !== undefined;
   // (spray off a damp or wet track)
   const spray = race.wetness > 0.4;
@@ -113,6 +116,13 @@ export function drawCars(f: CarsFrame): void {
       if (ev.landed > 160) particles.sparks(e.car.x, e.car.y, e.car.z, 6);
     }
     l.was = { speed, health: e.car.health };
+    // volumetric fog: water wash behind a car in the rain, dust off sand and dirt, thicker the faster it goes
+    if (fog && !replay && !ev.airborne && speed > 60) {
+      const back = { x: -Math.sin(e.car.heading), z: Math.cos(e.car.heading) };
+      const rate = dt * 5 * Math.min(1, speed / 250);
+      if (spray && Math.random() < rate * (1 + race.rain)) fog.wash(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
+      else if (f.grime && f.grime > 1 && !spray && Math.random() < rate) fog.dust(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
+    }
     if (spray && speed > 60 && Math.random() < dt * (6 + 8 * race.rain) * Math.min(1, speed / 250)) {
       particles.spray(e.car.x - Math.sin(e.car.heading) * 14, e.car.y + Math.cos(e.car.heading) * 14, e.car.z);
     }

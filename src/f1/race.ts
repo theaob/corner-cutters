@@ -38,6 +38,7 @@ import { between, inLimitZone } from './pits';
 import { TEAMS, driverSeats, teamGrid, type Seat, type Team } from './teams';
 import { formatTime as fmt, loadRecords, recordAttack, recordLap, recordQualifying, recordRace, saveRecords } from './records';
 import { distance, newAttack, shortDistance, stepAttack, type Attack } from './timeAttack';
+import { FogVolume } from '../engine/render/fogVolume';
 import { createCarMesh, type CarMesh } from '../engine/render/vehicles3d';
 import { drawWhole } from '../engine/render/warm';
 import { disposeDeep } from '../engine/render/dispose';
@@ -213,10 +214,11 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
   // (a bridge: the marks of cars up on its deck on a layer of their own at the deck's height, over the road beneath)
   const deckSkids = track.levels ? new SkidLayer((x, y) => groundAt(track.levels!.upper, x, y).h) : undefined;
   // (a bigger pool in the wet, and on dirt: every car throws up spray, or dust)
+  const fog = new FogVolume(weather.spray || changeable || circuit.layout.dirt || circuit.layout.desert ? 40 : 0);
   const particles = new Particles(weather.spray || changeable || circuit.layout.dirt ? 220 : 90);
   // parts torn off in big crashes: the nose, and wheels off a wreck
   const debris = new DebrisLayer();
-  world.scene.add(skids.group, particles.group, debris.group);
+  world.scene.add(skids.group, particles.group, fog.group, debris.group);
   if (deckSkids) world.scene.add(deckSkids.group);
   /** a wheel torn off lies on its side */
   const onItsSide = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
@@ -654,6 +656,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     skids.clear();
     deckSkids?.clear();
     particles.clear();
+    fog.clear();
     debris.clear();
     results.style.display = 'none';
   };
@@ -2107,7 +2110,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     }
     // every car (race/drawCars.ts)
     drawCars({
-      race, looks, events: step.cars, track, grid, skids, deckSkids, particles, recorder, replayAt: replay?.t,
+      race, looks, events: step.cars, track, grid, skids, deckSkids, particles, fog, recorder, replayAt: replay?.t,
       pose: (i) => pose(race.entrants[i].car, i, alpha), dt, now: performance.now() / 1000,
       grime: circuit.layout.desert || circuit.layout.dirt ? 1.6 : 1,
     });
@@ -2351,6 +2354,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
       drawTower();
     }
     particles.update(dt);
+    fog.update(dt);
     // the cherry blossom's petals (where there's blossom): falling round your car, kicked up as the cars drive over them
     // (still while paused; as the replay plays it goes on round the camera, with no car about to kick it or be hit,
     // so a plane in the air and the finale's fireworks don't hang there)
