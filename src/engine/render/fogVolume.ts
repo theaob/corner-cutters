@@ -104,9 +104,9 @@ export class FogVolume {
     this.spawn(x, z, base + 8, DUST, 1.6, 22, 0.55, 7, back.x * speed * 0.15, back.z * speed * 0.15);
   }
 
-  /** A sheet of water wash thrown up behind a car: paler, thinner, lifting a little higher. */
-  wash(x: number, z: number, base: number, back: { x: number; z: number }, speed: number): void {
-    this.spawn(x, z, base + 9, WASH, 1.5, 30, 0.8, 12, back.x * speed * 0.2, back.z * speed * 0.2);
+  /** A sheet of water wash thrown up behind a car: paler, thinner, lifting a little higher; `wet` (0…1, how wet the track is) makes it bigger, higher and longer-lived. */
+  wash(x: number, z: number, base: number, back: { x: number; z: number }, speed: number, wet = 1): void {
+    this.spawn(x, z, base + 9, WASH, 1.2 + 0.9 * wet, 22 + 34 * wet, 0.55 + 0.3 * wet, 8 + 10 * wet, back.x * speed * 0.2, back.z * speed * 0.2);
   }
 
   update(dt: number): void {
