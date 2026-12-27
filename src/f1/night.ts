@@ -12,13 +12,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundAt, type Grid } from '../engine/sim';
 import { canvas } from '../engine/render/sprites';
+import { glows } from '../engine/render/glow';
 import type { SkyState } from '../engine/render/daylight';
 import { HALF_WIDTH, type Circuit } from './circuit';
 import { PIT } from './pits';
 
 export const NIGHT = {
   /** the glow (bloom) at night, a little stronger than by day: the neon and the lamps shine, softly */
-  bloom: 0.45,
+  bloom: 0.3,
+  /** the picture's exposure at night, against a day's: the city's dark behind the lit track */
+  exposure: 0.72,
   /** px between lamps along each side, and px out past the track's edge they stand */
   lampEvery: 150,
   lampOut: 14,
@@ -138,9 +141,9 @@ const COARSE = 4;
 /**
  * The floodlights' light on the ground, painted into its picture `x`: every colour there taken down to the dark
  * between the lamps, and up to its own in the pools under them. Gives back the light at any point (each of red,
- * green and blue 0 … 1), for what stands on the ground.
+ * green and blue 0 … 1), for what stands on the ground, and its own picture, for the air over it.
  */
-export function paintFloodlight(x: CanvasRenderingContext2D, circuit: Circuit): (px: number, py: number) => [number, number, number] {
+export function paintFloodlight(x: CanvasRenderingContext2D, circuit: Circuit): { at: (px: number, py: number) => [number, number, number]; picture: HTMLCanvasElement } {
   const [w, h] = [Math.ceil(x.canvas.width / COARSE), Math.ceil(x.canvas.height / COARSE)];
   const [c, l] = canvas(w, h);
   l.fillStyle = BETWEEN;
@@ -182,10 +185,11 @@ export function paintFloodlight(x: CanvasRenderingContext2D, circuit: Circuit): 
   x.drawImage(c, 0, 0, w * COARSE, h * COARSE);
   x.restore();
   const seen = l.getImageData(0, 0, w, h).data;
-  return (px, py) => {
+  const at = (px: number, py: number): [number, number, number] => {
     const k = (Math.min(h - 1, Math.max(0, Math.floor(py / COARSE))) * w + Math.min(w - 1, Math.max(0, Math.floor(px / COARSE)))) * 4;
     return [seen[k] / 255, seen[k + 1] / 255, seen[k + 2] / 255];
   };
+  return { at, picture: c };
 }
 
 /** The floodlights in `scene` (on `grid`'s ground): their masts, arms and frames in one mesh, their glowing lamps in another, and faint shafts of light down from the masts. Their light on the road is painted (paintFloodlight): no light follows the player. */
@@ -228,6 +232,6 @@ export function buildStreetLights(scene: THREE.Scene, grid: Grid, circuit: Circu
   }
   const add = (parts: THREE.BufferGeometry[], material: THREE.Material) => parts.length && scene.add(new THREE.Mesh(mergeGeometries(parts), material));
   add(steel, new THREE.MeshLambertMaterial({ color: 0x4a4c5a }));
-  add(heads, new THREE.MeshBasicMaterial({ vertexColors: true }));
+  add(heads, glows(new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(1.6, 1.6, 1.6) })));
   add(shafts, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
 }

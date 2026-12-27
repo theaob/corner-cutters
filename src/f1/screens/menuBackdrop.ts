@@ -14,6 +14,7 @@ import { HD2D_VIEW } from '../../engine/look';
 import { NIGHT } from '../night';
 import { borrowView, returnView, type SharedView } from '../../engine/render/sharedView';
 import { disposeDeep } from '../../engine/render/dispose';
+import { groundAt } from '../../engine/sim';
 import { createCarMesh } from '../../engine/render/vehicles3d';
 import { gridFor } from '../bridge';
 import { buildCircuit } from '../circuit';
@@ -197,7 +198,7 @@ export function startBackdrop(host: HTMLElement, layout: CircuitLayout, still?: 
     world.animate(now / 1000);
     // (the cherry blossom's petals, where there's blossom: kicked up by the cars as they race)
     world.stepScenery(frameDt, race.entrants.map((e) => e.car), c);
-    post.render(dt, { bloom: world.night ? NIGHT.bloom : HD2D_VIEW.bloom, blur: HD2D_VIEW.blur, bloomOn: !lite, blurOn: !lite });
+    post.render(dt, { bloom: world.night ? NIGHT.bloom : HD2D_VIEW.bloom, blur: HD2D_VIEW.blur, exposure: world.night ? NIGHT.exposure : 1, air: world.air, base: groundAt(circuit.grid, focus.x, focus.z).h, fogSteps: lite ? 0 : 7, bloomOn: !lite, blurOn: !lite });
     // (faded in once a few frames are drawn: the first can take a while, compiling the shaders)
     if (++drawn === 3) {
       canvas.classList.add('on');
@@ -220,6 +221,7 @@ export function startBackdrop(host: HTMLElement, layout: CircuitLayout, still?: 
     // (the renderer given back, its canvas out of the page; then the circuit and cars this drew)
     returnView(view);
     disposeDeep(world.scene);
+    world.air.lamps?.map.dispose();
   };
   racing = { canvas, stop, layoutId: layout.id };
   return stop;

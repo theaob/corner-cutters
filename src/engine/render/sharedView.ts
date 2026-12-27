@@ -7,7 +7,7 @@
 // still has it (a race opening over a backdrop handed on between menus) has the other told to stop first.
 
 import * as THREE from 'three';
-import { Hd2dPipeline } from './hd2d';
+import { Hd2dPipeline, setTone } from './hd2d';
 
 export interface SharedView {
   renderer: THREE.WebGLRenderer;
@@ -37,7 +37,7 @@ let make = (scene: THREE.Scene, camera: THREE.Camera): SharedView => {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.NeutralToneMapping;
+  setTone(renderer);
   return { renderer, post: new Hd2dPipeline(renderer, scene, camera) };
 };
 /** For the tests (no WebGL there): what makes the view, and any view so far forgotten. */

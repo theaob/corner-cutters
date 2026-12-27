@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { disposeDeep } from '../engine/render/dispose';
+import { glows } from '../engine/render/glow';
 import { mergedByMaterial } from '../engine/render/merge';
 import { HIDES } from './town3d';
 
@@ -179,7 +180,7 @@ export function planeModel(tail: number): { group: THREE.Group; gear: THREE.Obje
   group.add(gear);
   // the lights: red on the left wingtip, green on the right (unlit, so they glow), and the white strobe on the tail
   const lamp = (color: number, x: number, y: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 2), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(2, 1.6, 2), glows(new THREE.MeshBasicMaterial({ color, toneMapped: false })));
     m.position.set(x, y, z);
     group.add(m);
     return m;

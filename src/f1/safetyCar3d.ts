@@ -2,6 +2,7 @@
 // amber light bar that flashes while it leads the field.
 
 import * as THREE from 'three';
+import { glows } from '../engine/render/glow';
 import { mergedByMaterial } from '../engine/render/merge';
 
 export interface SafetyCarMesh {
@@ -30,7 +31,7 @@ export function createSafetyCarMesh(w = 14, l = 28): SafetyCarMesh {
   group.add(body);
   // the light bar: two amber lamps that take turns
   const lamps = [-2.5, 2.5].map((x) => {
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffb020, toneMapped: false });
+    const mat = glows(new THREE.MeshBasicMaterial({ color: 0xffb020, toneMapped: false }));
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(4, 1.4, 2.4), mat);
     lamp.position.set(x, 11.2, 2);
     group.add(lamp);

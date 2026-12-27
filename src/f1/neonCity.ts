@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { groundAt } from '../engine/sim';
+import { glows } from '../engine/render/glow';
 import { motionReduced } from './access';
 import { HALF_WIDTH, type Circuit } from './circuit';
 import { VEGAS } from './night';
@@ -36,15 +37,15 @@ const GLASS = [0x1a1830, 0x22183a, 0x141e30, 0x241a30, 0x16222a];
 /** How bright the city is (1: a light's own colour in full). */
 const SHINE = {
   /** the bands round the tops, and the signs down the fronts */
-  crown: 0.6,
-  sign: 0.75,
+  crown: 0.9,
+  sign: 1.05,
   /** what spills from them onto the roof and the wall below, and from the street up the walls */
   spill: 0.1,
   street: 0.03,
   /** a washed wall, at its foot */
-  wash: 0.42,
+  wash: 0.6,
   /** the lit windows */
-  window: 0.34,
+  window: 0.42,
   /** the wheel's rim and the pyramid's edges; its beam, and the halo round it (how solid) */
   wheel: 0.5,
   pyramid: 0.5,
@@ -213,7 +214,7 @@ if (vPane.z > 0.5) {
 }`);
   };
   m.customProgramCacheKey = () => 'neon-city';
-  return m;
+  return glows(m);
 }
 
 /** The sphere's skin: small lamps in rows, ribbons of every colour winding slowly round it over the dark. */
@@ -236,7 +237,7 @@ float bulb = 0.55 + 0.45 * smoothstep(0.5, 0.2, length(lamp));
 diffuseColor.rgb = mix(vec3(0.035, 0.015, 0.1), hue * 0.6, ribbon) * bulb;`);
   };
   m.customProgramCacheKey = () => 'neon-sphere';
-  return m;
+  return glows(m, 0.35);
 }
 
 /** A tower on the ground at `foot` in `city`: its glass walls, its roof with what stands on it, and its neon. */
