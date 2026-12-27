@@ -26,6 +26,7 @@
 // never so tall they hide the track).
 
 import * as THREE from 'three';
+import { addTranslucency } from '../engine/render/translucency';
 import { STATUE, statueOf } from './cowStatue';
 import { inLake, lakesOf } from './lakes';
 import { nearLava, volcanoOf } from './volcano';
@@ -492,6 +493,9 @@ export function buildForest(scene: THREE.Scene, circuit: Circuit): Tree[] {
   if (!trees.length) return trees;
   const geo = shapes();
   const crown = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  // (leaves: the sun glows through them. The boulders, in `crown` too, don't)
+  const leaves = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  addTranslucency(leaves, { strength: 0.8 });
   const bark = new THREE.MeshLambertMaterial({ color: 0x5a4030 });
   const palmBark = new THREE.MeshLambertMaterial({ color: 0x9a7a52 });
   const dates = new THREE.MeshLambertMaterial({ color: 0x8a4a22 });
@@ -509,12 +513,12 @@ export function buildForest(scene: THREE.Scene, circuit: Circuit): Tree[] {
     const palms = list.filter((t) => t.kind === 'palm').length;
     const rocks = list.filter((t) => t.kind === 'rock').length;
     const meshes = {
-      spruce: new THREE.InstancedMesh(geo.spruce, crown, list.filter((t) => t.kind === 'spruce').length),
-      broadleaf: new THREE.InstancedMesh(geo.broadleaf, crown, list.filter((t) => t.kind === 'broadleaf').length),
-      palm: new THREE.InstancedMesh(geo.palm, crown, palms),
+      spruce: new THREE.InstancedMesh(geo.spruce, leaves, list.filter((t) => t.kind === 'spruce').length),
+      broadleaf: new THREE.InstancedMesh(geo.broadleaf, leaves, list.filter((t) => t.kind === 'broadleaf').length),
+      palm: new THREE.InstancedMesh(geo.palm, leaves, palms),
       rock: new THREE.InstancedMesh(geo.rock, crown, rocks),
       // (a cherry tree: a broadleaf's crown, in blossom)
-      blossom: new THREE.InstancedMesh(geo.broadleaf, crown, list.filter((t) => t.kind === 'blossom').length),
+      blossom: new THREE.InstancedMesh(geo.broadleaf, leaves, list.filter((t) => t.kind === 'blossom').length),
       trunk: new THREE.InstancedMesh(geo.trunk, bark, list.length - palms - rocks),
       palmTrunk: new THREE.InstancedMesh(geo.palmTrunk, palmBark, palms),
       dates: new THREE.InstancedMesh(geo.dates, dates, palms),
