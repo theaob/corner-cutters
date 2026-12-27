@@ -101,7 +101,7 @@ export function drawCars(f: CarsFrame): void {
     // grime builds up with the race: clean on the grid, filthy by the flag, a little more with every lap (and round it)
     // (faster on sand and dirt; rain washes it off, a wet track keeping the cars nearly clean)
     const built = Math.min(1, ((e.progress.lap + e.progress.idx / track.samples.length) / Math.max(1, race.laps)) * (f.grime ?? 1));
-    l.mesh.userData.dirt.value = built * (1 - 0.85 * Math.min(1, race.wetness));
+    l.mesh.userData.dirt.value = built * (1 - 0.85 * Math.min(1, race.wetness / 2));
     // the rear light: lit while the car slows (braking, or lifting at speed: the hybrid harvesting, as in F1), and on a
     // damp or wet track blinking besides, each car a little out of step with the rest
     const was = l.was ?? { speed, health: e.car.health };
@@ -120,7 +120,7 @@ export function drawCars(f: CarsFrame): void {
     if (fog && !replay && !ev.airborne && speed > 60) {
       const back = { x: -Math.sin(e.car.heading), z: Math.cos(e.car.heading) };
       const rate = dt * 5 * Math.min(1, speed / 250);
-      if (spray && Math.random() < rate * 2.5 * (1 + race.rain)) fog.wash(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed, Math.min(1, (race.wetness - 0.2) / 0.8));
+      if (spray && Math.random() < rate * 2.5 * (1 + race.rain)) fog.wash(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed, Math.max(0, Math.min(1, (race.wetness - 0.4) / 1.6)));
       else if (f.grime && f.grime > 1 && !spray && Math.random() < rate) fog.dust(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
     }
     if (spray && speed > 60 && Math.random() < dt * (6 + 8 * race.rain) * Math.min(1, speed / 250)) {
