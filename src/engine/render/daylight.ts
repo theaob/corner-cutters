@@ -37,6 +37,8 @@ export function addDaylight(scene: THREE.Scene): Daylight {
   const offset = new THREE.Vector3(140, 260, 170);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
+  // (soft-edged: the shadow's filter spreads about two texels at 1024)
+  sun.shadow.radius = 1.9;
   Object.assign(sun.shadow.camera, { left: -320, right: 320, top: 320, bottom: -320, near: 1, far: 1200 });
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.6;
@@ -59,6 +61,8 @@ export function addDaylight(scene: THREE.Scene): Daylight {
     setShadowMapSize: (size) => {
       // (0: no shadows; the materials made again for it, once)
       sun.castShadow = size > 0;
+      // (the same soft edge, about a unit across, whatever the map's size: the filter's radius in texels follows it)
+      if (size) sun.shadow.radius = Math.max(0.8, size * 0.0019);
       if (size && sun.shadow.mapSize.x === size) return;
       if (size) sun.shadow.mapSize.set(size, size);
       sun.shadow.map?.dispose();

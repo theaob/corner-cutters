@@ -20,7 +20,7 @@ export function carOutline(car: THREE.Object3D, color: THREE.ColorRepresentation
   const lines: { line: THREE.LineSegments; owner: THREE.Object3D }[] = [];
   car.traverse((o) => {
     const mesh = o as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.geometry) return;
+    if (!mesh.isMesh || !mesh.geometry || mesh.userData.contact) return;
     const edges = new THREE.EdgesGeometry(mesh.geometry, 30).applyMatrix4(root.clone().multiply(mesh.matrixWorld));
     const line = new THREE.LineSegments(edges, material);
     line.renderOrder = 10;

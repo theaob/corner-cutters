@@ -552,6 +552,8 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     const seats = driverSeats(teams, youDriver, season ? (season.seat ?? 0) : yourSeat);
     const ranks = season ? season.drivers.map((d) => d.rank) : paceRanks(total, rng);
     const boxes = [...new Set(teams)];
+    // (each team's garage and stand on the pit wall in its colours)
+    world.setPitTeams(boxes);
     const drivers = teams.map((livery, k) => {
       // AI drivers differ in pace, line and racecraft (the difficulty's, and their style's aggression), and make
       // mistakes now and then (fewer the more consistent their style), on their own dice from the race's seed; the
@@ -2407,7 +2409,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
       shownLook = { wetness: race.wetness, rain: race.rain };
       const look = weatherLook(race.wetness, race.rain);
       world.setSky(look.sky);
-      world.setGroundTint(look.groundTint);
+      world.setGroundTint(look.groundTint, race.wetness);
       sounds.setRain(race.rain);
     }
 

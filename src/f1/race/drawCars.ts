@@ -98,6 +98,8 @@ export function drawCars(f: CarsFrame): void {
     l.fx.update(dt, then ? (then.condition ?? 'ok') : condition(e.car), particles, !then && ev.onRough && speed > 25 ? Math.min(1, speed / 120) : 0);
     // the tyres' compound colour, and spray off a wet track from behind the car at speed
     l.mesh.userData.tyreMark.color.set(COMPOUNDS[e.tyres.compound].color);
+    // (its dark patch lies on the road: none while it's in the air)
+    l.mesh.userData.contact.visible = !!then || !e.car.airborne;
     // grime builds up with the race: clean on the grid, filthy by the flag, a little more with every lap (and round it)
     // (faster on sand and dirt; rain washes it off, a wet track keeping the cars nearly clean)
     const built = Math.min(1, ((e.progress.lap + e.progress.idx / track.samples.length) / Math.max(1, race.laps)) * (f.grime ?? 1));
