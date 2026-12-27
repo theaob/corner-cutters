@@ -202,16 +202,16 @@ export interface CarMesh extends THREE.Group {
 let contactTexture: THREE.Texture | undefined;
 function contactShadow(width: number, length: number): THREE.Mesh {
   if (!contactTexture) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 64;
-    const x = c.getContext('2d')!;
-    const g = x.createRadialGradient(32, 32, 4, 32, 32, 32);
-    g.addColorStop(0, 'rgba(0, 0, 0, 0.7)');
-    g.addColorStop(0.6, 'rgba(0, 0, 0, 0.35)');
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    x.fillStyle = g;
-    x.fillRect(0, 0, 64, 64);
-    contactTexture = new THREE.CanvasTexture(c);
+    // (dark in the middle, fading out to nothing at the edge)
+    const N = 32;
+    const data = new Uint8ClampedArray(N * N * 4);
+    for (let k = 0; k < N * N; k++) {
+      const d = Math.hypot((k % N) + 0.5 - N / 2, Math.floor(k / N) + 0.5 - N / 2) / (N / 2);
+      data[k * 4 + 3] = 255 * (d < 0.6 ? 0.7 - 0.35 * (d / 0.6) : Math.max(0, 0.35 * (1 - (d - 0.6) / 0.4)));
+    }
+    contactTexture = new THREE.DataTexture(data, N, N);
+    contactTexture.magFilter = contactTexture.minFilter = THREE.LinearFilter;
+    contactTexture.needsUpdate = true;
   }
   const m = new THREE.Mesh(
     new THREE.PlaneGeometry(width + 6, length + 6).rotateX(-Math.PI / 2),
@@ -253,13 +253,12 @@ function paintTextures(): { normal: THREE.Texture; rough: THREE.Texture } {
   };
   const height = (x: number, y: number) => sample(((x % N) + N) % N, ((y % N) + N) % N, 8) * 0.6 + sample(((x % N) + N) % N, ((y % N) + N) % N, 2) * 0.4;
   const make = (fill: (x: number, y: number, out: Uint8ClampedArray, k: number) => void): THREE.Texture => {
-    const c = document.createElement('canvas');
-    c.width = c.height = N;
-    const x = c.getContext('2d')!;
-    const img = x.createImageData(N, N);
-    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) fill(px, py, img.data, (py * N + px) * 4);
-    x.putImageData(img, 0, 0);
-    const t = new THREE.CanvasTexture(c);
+    // (made of bytes, not drawn: no canvas needed)
+    const data = new Uint8ClampedArray(N * N * 4);
+    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) fill(px, py, data, (py * N + px) * 4);
+    const t = new THREE.DataTexture(data, N, N);
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(2, 2);
     return t;
