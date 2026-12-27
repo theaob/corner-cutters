@@ -38,6 +38,7 @@ import { buildBirds } from './birds';
 import { buildMoose } from './moose';
 import { buildGeese } from './geese';
 import { motionReduced } from './access';
+import { paintGroundNoise } from './groundNoise';
 import { buildKangaroos } from './kangaroos';
 import { buildLakes, inLake, lakesOf } from './lakes';
 import { BRIDGE, liftAt } from './bridge';
@@ -715,6 +716,7 @@ function paint(circuit: Circuit): HTMLCanvasElement {
     }
   }
   x.restore();
+  paintGroundNoise(x, c.width, c.height);
   return c;
 }
 
