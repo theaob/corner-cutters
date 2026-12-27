@@ -46,8 +46,9 @@ jobs:
       PUBLISH: ${{ github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch }}
       # the Daily Challenge's online board and the play stats (Supabase, supabase/README.md): the project's URL and its
       # public (anon) key, as repository variables or secrets; left out, the game plays offline (no board, no stats)
-      VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY || secrets.SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: ""
+      VITE_CAPTURE: "1" # EXPERIMENT BRANCH ONLY: everything open, nothing sent
+      VITE_SUPABASE_ANON_KEY: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
