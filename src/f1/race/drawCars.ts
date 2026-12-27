@@ -120,7 +120,7 @@ export function drawCars(f: CarsFrame): void {
     if (fog && !replay && !ev.airborne && speed > 60) {
       const back = { x: -Math.sin(e.car.heading), z: Math.cos(e.car.heading) };
       const rate = dt * 5 * Math.min(1, speed / 250);
-      if (spray && Math.random() < rate * (1 + race.rain)) fog.wash(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
+      if (spray && Math.random() < rate * 2.5 * (1 + race.rain)) fog.wash(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
       else if (f.grime && f.grime > 1 && !spray && Math.random() < rate) fog.dust(e.car.x + back.x * 14, e.car.y + back.z * 14, e.car.z, back, speed);
     }
     if (spray && speed > 60 && Math.random() < dt * (6 + 8 * race.rain) * Math.min(1, speed / 250)) {

@@ -214,7 +214,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
   // (a bridge: the marks of cars up on its deck on a layer of their own at the deck's height, over the road beneath)
   const deckSkids = track.levels ? new SkidLayer((x, y) => groundAt(track.levels!.upper, x, y).h) : undefined;
   // (a bigger pool in the wet, and on dirt: every car throws up spray, or dust)
-  const fog = new FogVolume(weather.spray || changeable || circuit.layout.dirt || circuit.layout.desert ? 40 : 0);
+  const fog = new FogVolume(weather.spray || changeable || circuit.layout.dirt || circuit.layout.desert ? 64 : 0);
   const particles = new Particles(weather.spray || changeable || circuit.layout.dirt ? 220 : 90);
   // parts torn off in big crashes: the nose, and wheels off a wreck
   const debris = new DebrisLayer();
