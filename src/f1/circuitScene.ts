@@ -38,7 +38,7 @@ import { buildBirds } from './birds';
 import { buildMoose } from './moose';
 import { buildGeese } from './geese';
 import { motionReduced } from './access';
-import { paintGroundNoise } from './groundNoise';
+import { groundRelief, paintGroundNoise } from './groundNoise';
 import { buildKangaroos } from './kangaroos';
 import { buildLakes, inLake, lakesOf } from './lakes';
 import { BRIDGE, liftAt } from './bridge';
@@ -63,7 +63,7 @@ export interface CircuitScene extends Daylight {
   /** the yeti's chases (a circuit with one: layout.yeti) */
   yeti?: YetiRun;
   /** Darken the ground (and the grass beyond) by `tint`, as the track wets or dries (weather.ts's look). */
-  setGroundTint(tint: number): void;
+  setGroundTint(tint: number, wetness?: number): void;
 }
 
 function rng(seed: number): () => number {
@@ -775,10 +775,29 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   for (let i = 0; i < pos.count; i++) pos.setY(i, grid.heights![i]);
   geo.computeVertexNormals();
   const tint = new THREE.Color(weather.groundTint);
-  const groundMap = pixelTexture(paint(circuit));
+  const painted = paint(circuit);
+  const groundMap = pixelTexture(painted);
+  // (relief from the same noise: a normal map for the sun to rake across, and a roughness map, the road shiny in patches when wet)
+  const relief = groundRelief(painted);
+  const smooth = (c: HTMLCanvasElement, srgb = false) => {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.generateMipmaps = false;
+    return t;
+  };
   // (at night the ground is floodlit all over, the same wherever the camera is: its own picture, glowing a little warm)
   const lit = night ? { emissive: new THREE.Color(nightLook().glow.color), emissiveMap: groundMap, emissiveIntensity: nightLook().glow.intensity } : {};
-  const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: groundMap, color: tint, ...lit }));
+  /** how wet the road is (0 dry … 1 wet): only the road's patches of the roughness map turn glossy, never the grass or sand */
+  const groundWet = { value: 0 };
+  const ground = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: groundMap, color: tint, normalMap: smooth(relief.normal), normalScale: new THREE.Vector2(1, 1), roughnessMap: smooth(relief.rough), roughness: 1, metalness: 0, ...lit }));
+  (ground.material as THREE.MeshStandardMaterial).onBeforeCompile = (shader) => {
+    shader.uniforms.uWet = groundWet;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uWet;')
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.55, uWet * (1.0 - smoothstep(0.97, 1.0, texelRoughness.g)));`);
+  };
   ground.position.set((W * T) / 2, 0, (H * T) / 2);
   ground.receiveShadow = true;
   const street = circuit.layout.street;
@@ -1025,8 +1044,10 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
       volcano?.(dt);
       neonCity?.(dt);
     },
-    setGroundTint: (t) => {
-      (ground.material as THREE.MeshLambertMaterial).color.setHex(t);
+    setGroundTint: (t, wetness = 0) => {
+      (ground.material as THREE.MeshStandardMaterial).color.setHex(t);
+      // (a wet road is shinier: its roughness map's patches turn glossy as the wetness rises, 0 dry … 2 wet)
+      groundWet.value = Math.min(1, wetness / 2);
       (outer.material as THREE.MeshLambertMaterial).color.copy(outerColor).multiply(new THREE.Color(t));
     },
   };

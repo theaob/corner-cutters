@@ -57,3 +57,64 @@ export function paintGroundNoise(x: CanvasRenderingContext2D, w: number, h: numb
   }
   x.putImageData(img, 0, 0);
 }
+
+/**
+ * The ground's relief, drawn from the same noise as its colour: a tangent-space normal map (the noise as a bumpy
+ * surface, so the sun rakes across grass, sand and asphalt) and a roughness map (the road's shiny and dull
+ * patches; grass and sand always rough). Both at half the ground's size and smoothly filtered: they carry only
+ * soft relief, so that costs a quarter of the memory. `colour` is the painted ground, to tell road from verge.
+ */
+export function groundRelief(colour: HTMLCanvasElement): { normal: HTMLCanvasElement; rough: HTMLCanvasElement } {
+  const w = Math.max(1, colour.width >> 1);
+  const h = Math.max(1, colour.height >> 1);
+  const own = (c: HTMLCanvasElement) => {
+    c.width = w;
+    c.height = h;
+    return c.getContext('2d')!;
+  };
+  // the painted ground at the maps' size, for its brightness
+  const small = document.createElement('canvas');
+  const sx = own(small);
+  sx.drawImage(colour, 0, 0, w, h);
+  const lum = sx.getImageData(0, 0, w, h).data;
+  // height: broad swells, patches and grain (cells halved with the size)
+  const height = [octave(w, h, 48, 311), octave(w, h, 12, 312), octave(w, h, 2, 313)];
+  const weight = [1.0, 0.7, 0.45];
+  const hAt = (x: number, y: number) => {
+    const p = Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x));
+    return height[0][p] * weight[0] + height[1][p] * weight[1] + height[2][p] * weight[2];
+  };
+  const normal = document.createElement('canvas');
+  const nx = own(normal);
+  const nImg = nx.createImageData(w, h);
+  const rough = document.createElement('canvas');
+  const rx = own(rough);
+  const rImg = rx.createImageData(w, h);
+  const STRENGTH = 0.55;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const dx = (hAt(x + 1, y) - hAt(x - 1, y)) * STRENGTH;
+      const dy = (hAt(x, y + 1) - hAt(x, y - 1)) * STRENGTH;
+      const len = Math.hypot(dx, dy, 1);
+      const k = (y * w + x) * 4;
+      nImg.data[k] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
+      nImg.data[k + 1] = Math.round(((dy / len) * 0.5 + 0.5) * 255);
+      nImg.data[k + 2] = Math.round(((1 / len) * 0.5 + 0.5) * 255);
+      nImg.data[k + 3] = 255;
+      // road is dark and bluish-grey: patchy and shinier when wet (low), everything else rough (1)
+      const r = lum[k];
+      const g = lum[k + 1];
+      const b = lum[k + 2];
+      const brightness = (r + g + b) / 765;
+      const roadish = brightness < 0.3 && Math.abs(r - g) < 14 ? 1 : 0;
+      const patch = 0.5 + 0.5 * (height[0][y * w + x] * 0.6 + height[1][y * w + x] * 0.4);
+      const value = roadish ? 0.5 + 0.5 * patch : 1;
+      const byte = Math.round(Math.min(1, value) * 255);
+      rImg.data[k] = rImg.data[k + 1] = rImg.data[k + 2] = byte;
+      rImg.data[k + 3] = 255;
+    }
+  }
+  nx.putImageData(nImg, 0, 0);
+  rx.putImageData(rImg, 0, 0);
+  return { normal, rough };
+}

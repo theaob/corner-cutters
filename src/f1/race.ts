@@ -2407,7 +2407,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
       shownLook = { wetness: race.wetness, rain: race.rain };
       const look = weatherLook(race.wetness, race.rain);
       world.setSky(look.sky);
-      world.setGroundTint(look.groundTint);
+      world.setGroundTint(look.groundTint, race.wetness);
       sounds.setRain(race.rain);
     }
 

@@ -184,7 +184,7 @@ export function createHelmetMesh(colour?: string | 'gold' | 'led'): THREE.Group 
 export interface CarMesh extends THREE.Group {
   userData: {
     /** materials whose colour darkens as the car burns */
-    paint: THREE.MeshLambertMaterial[];
+    paint: THREE.MeshStandardMaterial[];
     /** how dirty the paint is (0 clean .. 1 filthy): the car's grime, built up by racing */
     dirt: { value: number };
     /** the coloured band round each tyre's outer edge, marking its compound: set its colour */
@@ -196,12 +196,76 @@ export interface CarMesh extends THREE.Group {
   };
 }
 
+/** Soft tiling noise, drawn once: the paint's roughness (a waxed shine, patchy) and its normal map (a faint orange peel). */
+let paintMaps: { normal: THREE.Texture; rough: THREE.Texture } | undefined;
+function paintTextures(): { normal: THREE.Texture; rough: THREE.Texture } {
+  if (paintMaps) return paintMaps;
+  const N = 32;
+  const hash = (x: number, y: number) => {
+    let h = Math.imul(x * 374761393 + y * 668265263, 1274126177);
+    h = Math.imul(h ^ (h >>> 13), 1103515245);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  // (tiling value noise: the lattice wraps at the edges)
+  const sample = (x: number, y: number, cell: number) => {
+    const fx = x / cell;
+    const fy = y / cell;
+    const i = Math.floor(fx);
+    const j = Math.floor(fy);
+    const m = N / cell;
+    const tx = fx - i;
+    const ty = fy - j;
+    const sx = tx * tx * (3 - 2 * tx);
+    const sy = ty * ty * (3 - 2 * ty);
+    const a = hash(i % m, j % m);
+    const b = hash((i + 1) % m, j % m);
+    const c = hash(i % m, (j + 1) % m);
+    const d = hash((i + 1) % m, (j + 1) % m);
+    return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+  };
+  const height = (x: number, y: number) => sample(((x % N) + N) % N, ((y % N) + N) % N, 8) * 0.6 + sample(((x % N) + N) % N, ((y % N) + N) % N, 2) * 0.4;
+  const make = (fill: (x: number, y: number, out: Uint8ClampedArray, k: number) => void): THREE.Texture => {
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    const x = c.getContext('2d')!;
+    const img = x.createImageData(N, N);
+    for (let py = 0; py < N; py++) for (let px = 0; px < N; px++) fill(px, py, img.data, (py * N + px) * 4);
+    x.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(2, 2);
+    return t;
+  };
+  paintMaps = {
+    normal: make((px, py, o, k) => {
+      const dx = (height(px + 1, py) - height(px - 1, py)) * 1.2;
+      const dy = (height(px, py + 1) - height(px, py - 1)) * 1.2;
+      const l = Math.hypot(dx, dy, 1);
+      o[k] = ((-dx / l) * 0.5 + 0.5) * 255;
+      o[k + 1] = ((dy / l) * 0.5 + 0.5) * 255;
+      o[k + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      o[k + 3] = 255;
+    }),
+    rough: make((px, py, o, k) => {
+      o[k] = o[k + 1] = o[k + 2] = (0.6 + 0.4 * sample(px, py, 8)) * 255;
+      o[k + 3] = 255;
+    }),
+  };
+  return paintMaps;
+}
+
+/** A car's paint: smooth, a little glossy (a patchy roughness map), with a faint orange-peel normal map. Lit as the Lambert materials were, plus the sun's glint. */
+function paintMaterial(params: THREE.MeshStandardMaterialParameters): THREE.MeshStandardMaterial {
+  const t = paintTextures();
+  return new THREE.MeshStandardMaterial({ ...params, roughness: 0.55, metalness: 0, normalMap: t.normal, normalScale: new THREE.Vector2(0.35, 0.35), roughnessMap: t.rough });
+}
+
 /**
  * Procedural grime on a paint material: noise over the car's own surface (so it stays put as the car moves) browns
  * and darkens the paint, thickest low down and at the back where the road throws it, in patches that grow as `dirt`
  * (shared by the car's materials) rises. Every car shares one shader program, so no extra shaders compile.
  */
-function addGrime(m: THREE.MeshLambertMaterial, dirt: { value: number }): void {
+function addGrime(m: THREE.MeshStandardMaterial, dirt: { value: number }): void {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.uDirt = dirt;
     shader.vertexShader = shader.vertexShader
@@ -223,15 +287,16 @@ float grimeNoise(vec3 x) {
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
-{
-  float n = grimeNoise(vGrimePos * 0.35) * 0.55 + grimeNoise(vGrimePos * 1.1) * 0.3 + grimeNoise(vGrimePos * 3.3) * 0.15;
-  // (more of it low down and toward the back, where the road throws it)
-  float low = clamp(1.0 - vGrimePos.y * 0.12, 0.0, 1.0);
-  float back = clamp(vGrimePos.z * 0.04 + 0.5, 0.0, 1.0);
-  float amount = clamp(uDirt * (0.35 + 0.9 * low + 0.5 * back) + (n - 0.55) * uDirt * 1.6, 0.0, 1.0);
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.48, 0.38, 0.27), amount * 0.9 * smoothstep(0.25, 0.7, n + uDirt * 0.3));
-}`,
-      );
+float grimeN = grimeNoise(vGrimePos * 0.35) * 0.55 + grimeNoise(vGrimePos * 1.1) * 0.3 + grimeNoise(vGrimePos * 3.3) * 0.15;
+// (more of it low down and toward the back, where the road throws it)
+float grimeLow = clamp(1.0 - vGrimePos.y * 0.12, 0.0, 1.0);
+float grimeBack = clamp(vGrimePos.z * 0.04 + 0.5, 0.0, 1.0);
+float grimeAmount = clamp(uDirt * (0.35 + 0.9 * grimeLow + 0.5 * grimeBack) + (grimeN - 0.55) * uDirt * 1.6, 0.0, 1.0) * 0.9 * smoothstep(0.25, 0.7, grimeN + uDirt * 0.3);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.48, 0.38, 0.27), grimeAmount);`,
+      )
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  // (dirt dulls the shine)
+  roughnessFactor = mix(roughnessFactor, 1.0, grimeAmount);`);
   };
   m.customProgramCacheKey = () => 'grime';
 }
@@ -247,11 +312,11 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const look: CarLook = { ...CAR_LOOKS[id], ...(typeof livery === 'string' ? { body: livery } : livery) };
   const { width: W, length: L } = carClass(id);
   const car = new THREE.Group() as CarMesh;
-  const paint: THREE.MeshLambertMaterial[] = [];
+  const paint: THREE.MeshStandardMaterial[] = [];
   /** how dirty the paint is, 0 (clean) to 1 (filthy): shared by every paint material of this car */
   const dirt = { value: 0 };
   const mat = (color: THREE.ColorRepresentation) => {
-    const m = lambert({ color });
+    const m = paintMaterial({ color });
     paint.push(m);
     addGrime(m, dirt);
     return m;
@@ -283,7 +348,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   const carbon = lambert({ color: 0x1b1b26 });
   // textured paint (white, so the texture shows as drawn; it still chars when the car burns)
   const painted = (tex: THREE.Texture) => {
-    const m = lambert({ map: tex, color: 0xffffff });
+    const m = paintMaterial({ map: tex, color: 0xffffff });
     paint.push(m);
     addGrime(m, dirt);
     return m;
