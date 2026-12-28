@@ -1,12 +1,12 @@
 // GRAPHICS in the settings: how the picture is drawn. AUTO (the default) lets the quality governor step down on a
-// phone that can't keep up (engine/render/quality.ts); HIGH and LOW hold one level whatever the frame rate; SAVER is
+// phone that can't keep up (engine/render/quality.ts); HIGH, MEDIUM and LOW hold one level whatever the frame rate; SAVER is
 // LOW and draws 30 frames a second, for a phone running hot or a battery running low. Remembered.
 
 import { save, saved } from '../engine/save';
 import { QUALITY_LEVELS } from '../engine/render/quality';
 
-export type GraphicsSetting = 'auto' | 'high' | 'low' | 'saver';
-export const GRAPHICS_SETTINGS: GraphicsSetting[] = ['auto', 'high', 'low', 'saver'];
+export type GraphicsSetting = 'auto' | 'high' | 'medium' | 'low' | 'saver';
+export const GRAPHICS_SETTINGS: GraphicsSetting[] = ['auto', 'high', 'medium', 'low', 'saver'];
 
 let chosen: GraphicsSetting | undefined;
 export function graphicsSetting(): GraphicsSetting {
@@ -22,6 +22,7 @@ export function setGraphicsSetting(g: GraphicsSetting): void {
 /** The quality level a setting holds (an index of QUALITY_LEVELS), or undefined under AUTO: the governor decides. */
 export function heldLevel(g: GraphicsSetting): number | undefined {
   if (g === 'high') return QUALITY_LEVELS.findIndex((l) => l.name === 'high');
+  if (g === 'medium') return QUALITY_LEVELS.findIndex((l) => l.name === 'medium');
   if (g === 'low' || g === 'saver') return QUALITY_LEVELS.findIndex((l) => l.name === 'low');
   return undefined;
 }

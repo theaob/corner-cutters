@@ -609,6 +609,7 @@ export const ja: Language = {
   '{store} ISN’T AVAILABLE HERE': '{store}はここでは利用できません',
   '{store} ISN’T AVAILABLE HERE ({reason})': '{store}はここでは利用できません ({reason})',
   'GRAPHICS': '画質',
+  'fog and soft shadows, without the glow: lighter on the phone': '霧とやわらかい影、光のにじみなし: スマホに軽い',
   'BATTERY SAVER': '省電力',
   'steps down by itself if the phone struggles': 'スマホが重いと自動で下げる',
   'the best picture, however the phone copes': 'スマホの負荷に関わらず最高画質',

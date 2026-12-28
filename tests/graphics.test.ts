@@ -6,6 +6,7 @@ describe('GRAPHICS', () => {
   it('AUTO leaves the level to the governor; HIGH, LOW and SAVER hold one', () => {
     expect(heldLevel('auto')).toBeUndefined();
     expect(QUALITY_LEVELS[heldLevel('high')!].name).toBe('high');
+    expect(QUALITY_LEVELS[heldLevel('medium')!].name).toBe('medium');
     expect(QUALITY_LEVELS[heldLevel('low')!].name).toBe('low');
     expect(heldLevel('saver')).toBe(heldLevel('low'));
   });
