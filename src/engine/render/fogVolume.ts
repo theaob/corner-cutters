@@ -1,5 +1,6 @@
 // Volumetric-looking fog for the dust cars throw up on sand and dirt and the water wash they trail in the rain.
-// A true ray-marched volume is far too dear for a phone; this fakes the look cheaply: a small fixed pool of big,
+// (The air over the whole circuit is a true volume, ray-marched: volumetricFog.ts. A cloud behind each car as well
+// would be too dear for a phone.) This fakes the look cheaply: a small fixed pool of big,
 // soft, noise-shaped slabs (a cloud texture drawn once, procedurally) that billboard to the camera, drift on and
 // swell as they thin out, so overlapping ones read as one lit volume hanging in the air behind the car. Nothing
 // is allocated per frame, and the whole pool is a handful of draw calls.

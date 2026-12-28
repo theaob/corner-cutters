@@ -48,7 +48,7 @@ import { CarFx, DebrisLayer, makeFireLights, Particles, SkidLayer } from '../eng
 import { borrowView, returnView } from '../engine/render/sharedView';
 import { HD2D_VIEW } from '../engine/look';
 import { frameCap, graphicsSetting, skipFrame } from './graphics';
-import { QUALITY_LEVELS } from '../engine/render/quality';
+import { QUALITY_LEVELS, type QualityLevel } from '../engine/render/quality';
 import type { ScreenFit } from '../engine/layout';
 import { loadVehicleEdits } from '../engine/vehicleEdits';
 import type { MountStandalone } from '../engine/view';
@@ -247,6 +247,8 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
   const gameVersion = (typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev').split('+')[0];
   // (and watched frame by frame: race/qualityWatch.ts)
   const quality = new QualityWatch(gameVersion);
+  /** the volumetric fog at quality `q`, lying on the ground where the camera looks (none on the ceremony's set, off the map) */
+  const fogOf = (q: QualityLevel) => ({ exposure: world.night ? NIGHT.exposure : 1, air: world.air, base: groundAt(grid, focus.x, focus.z).h, fogSteps: ceremony.group.visible && podium ? 0 : q.fog });
   const { governor } = quality;
   let viewW = fit.width;
   let viewH = fit.height;
@@ -1827,7 +1829,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
       // (a screenshot waiting for a frame, the report's: the still picture drawn again for it)
       if (frameWanted()) {
         const q = QUALITY_LEVELS[governor.level];
-        post.render(0, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, bloomOn: q.bloom, blurOn: q.blur && !(ceremony.group.visible && !!podium) });
+        post.render(0, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, ...fogOf(q), bloomOn: q.bloom, blurOn: q.blur && !(ceremony.group.visible && !!podium) });
       }
       requestAnimationFrame(tick);
       return;
@@ -2423,7 +2425,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     world.setShadowMapSize(q.shadowMap);
     // (the frame's draw calls counted across all the passes, not just the last: for __cc.perf)
     renderer.info.reset();
-    post.render(dt, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, bloomOn: q.bloom, blurOn: q.blur && !onSet });
+    post.render(dt, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, ...fogOf(q), bloomOn: q.bloom, blurOn: q.blur && !onSet });
 
     // (a race picked up: paused once its first few frames are drawn, the HUD as the race has it)
     if (pauseOnStart && --pauseOnStart === 0) setPaused(true);
@@ -2463,7 +2465,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     // (all of it shown, not only what the camera sees on the grid: the pit lane, the flag, the ceremony, the safety car)
     const had = renderer.info.programs?.length ?? 0;
     const from = performance.now();
-    drawWhole(world.scene, () => post.render(0, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, bloomOn: q.bloom, blurOn: q.blur }), [safetyCar.group]);
+    drawWhole(world.scene, () => post.render(0, { bloom: world.night ? NIGHT.bloom : LOOK.bloom, blur: LOOK.blur, ...fogOf(q), bloomOn: q.bloom, blurOn: q.blur }), [safetyCar.group]);
     // (for the logbook: how long the first draw took, and how many of its shaders were new to the renderer)
     note(`first draw ${Math.round(performance.now() - from)} ms, ${(renderer.info.programs?.length ?? 0) - had} shaders compiled, ${had} kept`);
   } catch {
@@ -2506,6 +2508,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     step(() => canvasEvents.abort());
     step(() => returnView(view));
     step(() => disposeDeep(world.scene));
+    step(() => world.air.lamps?.map.dispose());
     // (and the safety car, out of the scene unless it's out on track)
     step(() => disposeDeep(safetyCar.group));
     if (failed !== undefined) throw failed;

@@ -1,5 +1,5 @@
-// HD-2D post-processing: glow (bloom), a tilt-shift depth blur that keeps a
-// horizontal band sharp, and a warm colour grade with a vignette.
+// HD-2D post-processing: volumetric fog, a glow (bloom) round what gives off light, a tilt-shift depth blur that keeps
+// a horizontal band sharp, a warm colour grade with a vignette, and ACES Filmic tone mapping.
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -9,6 +9,7 @@ import { FullScreenQuad, Pass } from 'three/addons/postprocessing/Pass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { frameDrawn } from './capture';
+import { VolumetricFogPass, type Air } from './volumetricFog';
 
 
 export interface Hd2dSettings {
@@ -16,7 +17,30 @@ export interface Hd2dSettings {
   blur: number;
   bloomOn: boolean;
   blurOn: boolean;
+  /** the air over the circuit, the ground's height where the camera looks, and the steps the fog's rays take (0: no fog) */
+  air?: Air;
+  base?: number;
+  fogSteps?: number;
+  /** the picture's exposure, against a day's (1) */
+  exposure?: number;
 }
+
+/** the picture's exposure by day */
+const EXPOSURE = 0.68;
+
+/** The game's tone mapping, set on `renderer`: ACES Filmic, exposed so the circuits are as bright as they were tuned to be. */
+export function setTone(renderer: THREE.WebGLRenderer): void {
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = EXPOSURE;
+}
+
+/** The bloom's first pass: only the light things give off (glow.ts: what the picture's alpha has over 1), not all that's bright. */
+const GLOW_FRAG = `
+  uniform sampler2D tDiffuse; varying vec2 vUv;
+  void main() {
+    vec4 c = texture2D(tDiffuse, vUv);
+    gl_FragColor = vec4(min(c.rgb, vec3(4.0)) * clamp(c.a - 1.0, 0.0, 1.5), 1.0);
+  }`;
 
 const FULLSCREEN_VERT =
   'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
@@ -116,7 +140,7 @@ class TiltShiftPass extends Pass {
   }
 }
 
-/** The output pass with the warm grade, gentle S-curve and vignette folded in ahead of its tone mapping: one pass fewer over the whole screen. */
+/** The output pass with the warm grade and vignette folded in ahead of its tone mapping (whose own curve gives the contrast): one pass fewer over the whole screen. */
 class GradedOutputPass extends OutputPass {
   constructor() {
     super();
@@ -126,7 +150,8 @@ class GradedOutputPass extends OutputPass {
       {
         vec3 c = gl_FragColor.rgb;
         c *= vec3(1.06, 1.0, 0.92);
-        c = mix(c, c * c * (3.0 - 2.0 * c), 0.18);
+        // (the colours a little fuller going in: ACES takes some out of them)
+        c = max(mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, 1.28), 0.0);
         float v = smoothstep(0.95, 0.35, distance(vUv, vec2(0.5, 0.52)));
         gl_FragColor.rgb = c * mix(0.65, 1.0, v);
       }`,
@@ -138,6 +163,7 @@ class GradedOutputPass extends OutputPass {
 export class Hd2dPipeline {
   private readonly composer: EffectComposer;
   private readonly scenePass: RenderPass;
+  private readonly fog: VolumetricFogPass;
   private readonly bloom: UnrealBloomPass;
   private readonly blurPass: TiltShiftPass;
 
@@ -145,7 +171,12 @@ export class Hd2dPipeline {
     this.composer = new EffectComposer(renderer);
     this.scenePass = new RenderPass(scene, camera);
     this.composer.addPass(this.scenePass);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.5, 0.9);
+    // (the scene's depth kept, for the fog's rays to end on)
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) t.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    this.fog = new VolumetricFogPass(camera);
+    this.composer.addPass(this.fog);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.5, 0);
+    this.bloom.materialHighPassFilter.fragmentShader = GLOW_FRAG;
     this.composer.addPass(this.bloom);
     this.blurPass = new TiltShiftPass();
     this.composer.addPass(this.blurPass);
@@ -161,10 +192,12 @@ export class Hd2dPipeline {
   setView(scene: THREE.Scene, camera: THREE.Camera): void {
     this.scenePass.scene = scene;
     this.scenePass.camera = camera;
+    this.fog.camera = camera;
   }
 
   /** Free the render targets and passes (the view is closing). */
   dispose(): void {
+    this.fog.dispose();
     this.bloom.dispose();
     this.blurPass.dispose();
     this.composer.dispose();
@@ -176,6 +209,11 @@ export class Hd2dPipeline {
   }
 
   render(dt: number, s: Hd2dSettings): void {
+    this.composer.renderer.toneMappingExposure = EXPOSURE * (s.exposure ?? 1);
+    this.fog.air = s.air;
+    this.fog.enabled = !!s.air && s.air.thick > 0 && !!s.fogSteps;
+    this.fog.base = s.base ?? 0;
+    this.fog.steps = s.fogSteps ?? 0;
     this.bloom.enabled = s.bloomOn && s.bloom > 0;
     this.bloom.strength = s.bloom;
     this.blurPass.enabled = s.blurOn && s.blur > 0;
