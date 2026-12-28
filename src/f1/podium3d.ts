@@ -251,16 +251,40 @@ export function createCeremony(title = ''): Ceremony {
     const helmet = lambert(0xffffff);
     const figure = new THREE.Group();
     figure.name = 'driver';
-    for (const x of [-1.1, 1.1]) box(1.8, 4.5, 1.8, dark, x, 2.25, 0, figure);
-    box(4.6, 5, 2.8, body, 0, 7, 0, figure);
-    box(4.7, 1, 2.9, trim, 0, 5.6, 0, figure);
-    box(3.6, 3.6, 3.6, helmet, 0, 11.4, 0, figure);
-    box(3.7, 1.1, 1.2, dark, 0, 11.7, 1.4, figure);
+    // (rounded, like a person in a race suit: legs and boots, a tapered torso with a belt, a chest stripe and patch,
+    // shoulders, a neck, and a helmet with its dark visor; arms below pivot at the shoulders)
+    const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, on: THREE.Object3D = figure) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.castShadow = true;
+      on.add(m);
+      return m;
+    };
+    const visorMat = new THREE.MeshLambertMaterial({ color: 0x15151d });
+    for (const x of [-1.15, 1.15]) {
+      part(new THREE.CapsuleGeometry(0.95, 2.4, 4, 10), body, x, 2.75, 0);
+      part(new THREE.BoxGeometry(1.9, 1, 2.9), dark, x, 0.5, 0.45);
+    }
+    part(new THREE.CylinderGeometry(2.2, 2.2, 1.2, 14), body, 0, 4.9, 0).scale.z = 0.66;
+    part(new THREE.CylinderGeometry(2.6, 2.15, 4.4, 14), body, 0, 7.4, 0).scale.z = 0.66;
+    part(new THREE.CylinderGeometry(2.25, 2.25, 0.7, 14), trim, 0, 5.4, 0).scale.z = 0.7;
+    box(4.4, 0.55, 0.3, trim, 0, 8.6, 1.55, figure);
+    box(1.3, 1.1, 0.3, trim, -1.2, 7.2, 1.62, figure);
+    part(new THREE.CylinderGeometry(0.9, 1.1, 1.2, 10), dark, 0, 9.9, 0);
+    const head = new THREE.Group();
+    head.position.set(0, 11.7, 0.1);
+    head.scale.set(1, 1.05, 1.1);
+    figure.add(head);
+    part(new THREE.SphereGeometry(2.05, 16, 12), helmet, 0, 0, 0, head);
+    part(new THREE.SphereGeometry(2.1, 14, 8, Math.PI / 2 - 1, 2, 1.15, 0.6), visorMat, 0, 0, 0, head);
+    part(new THREE.TorusGeometry(2.06, 0.16, 6, 16), trim, 0, 0.9, 0, head).rotation.x = Math.PI / 2;
     // (arms pivot at the shoulders, hanging down: turned about z, out and up; +x's arm and -x's)
     const arm = (side: number) => {
       const pivot = new THREE.Group();
       pivot.position.set(side * 3, 9.2, 0);
-      box(1.4, 4.6, 1.4, body, 0, -2.1, 0, pivot);
+      part(new THREE.SphereGeometry(1.15, 10, 8), body, 0, 0, 0, pivot);
+      part(new THREE.CapsuleGeometry(0.72, 2.3, 4, 8), body, 0, -2.2, 0, pivot);
+      part(new THREE.SphereGeometry(0.85, 8, 6), dark, 0, -4.2, 0, pivot);
       figure.add(pivot);
       return pivot;
     };
