@@ -17,18 +17,20 @@ export interface QualityLevel {
   res: number;
   bloom: boolean;
   blur: boolean;
+  /** the steps the volumetric fog's rays take; 0: no fog */
+  fog: number;
   /** the sun's shadow map (px square); 0: no shadows at all */
   shadowMap: number;
 }
 
 export const QUALITY_LEVELS: QualityLevel[] = [
-  { name: 'high', res: 2, bloom: true, blur: true, shadowMap: 2048 },
-  { name: 'medium', res: 2, bloom: false, blur: true, shadowMap: 1024 },
-  { name: 'low', res: 1, bloom: false, blur: false, shadowMap: 1024 },
+  { name: 'high', res: 2, bloom: true, blur: true, fog: 12, shadowMap: 2048 },
+  { name: 'medium', res: 2, bloom: false, blur: true, fog: 7, shadowMap: 1024 },
+  { name: 'low', res: 1, bloom: false, blur: false, fog: 0, shadowMap: 1024 },
   // (a phone too slow even for that: a coarser shadow map. Not none: the shadows turned off or back on make every
   // material's shader again, mid-race, a hitch of several hundred ms on a phone, then more as each part of the circuit
   // comes into sight)
-  { name: 'minimum', res: 1, bloom: false, blur: false, shadowMap: 512 },
+  { name: 'minimum', res: 1, bloom: false, blur: false, fog: 0, shadowMap: 512 },
 ];
 
 export interface GovernorParams {

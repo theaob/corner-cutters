@@ -9,6 +9,7 @@
 // unit-tested); buildVolcano draws it.
 
 import * as THREE from 'three';
+import { glows } from '../engine/render/glow';
 import { groundAt, type Grid } from '../engine/sim';
 import { pixelTexture } from '../engine/render/textures';
 import { canvas } from '../engine/render/sprites';
@@ -142,7 +143,7 @@ export function buildVolcano(scene: THREE.Scene, grid: Grid, circuit: Circuit): 
   if (!v) return () => {};
   const ground = (x: number, y: number) => groundAt(grid, x, y).h;
   const lava = lavaTexture();
-  const molten = new THREE.MeshBasicMaterial({ map: lava, toneMapped: false, color: 0xffffff });
+  const molten = glows(new THREE.MeshBasicMaterial({ map: lava, toneMapped: false, color: 0xffffff }));
   const crust = new THREE.MeshLambertMaterial({ color: 0x241a18 });
   // the river: a bank of dark crust, the lava flowing in it
   const bank = new THREE.Mesh(ribbon(v.river, VOLCANO.river + VOLCANO.bank * 2, ground, 0.3, 32), crust);
@@ -156,7 +157,7 @@ export function buildVolcano(scene: THREE.Scene, grid: Grid, circuit: Circuit): 
   const lakeTex = lava.clone();
   lakeTex.needsUpdate = true;
   lakeTex.repeat.set(6, 6);
-  const lake = new THREE.Mesh(new THREE.CircleGeometry(VOLCANO.lake, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: lakeTex, toneMapped: false }));
+  const lake = new THREE.Mesh(new THREE.CircleGeometry(VOLCANO.lake, 24).rotateX(-Math.PI / 2), glows(new THREE.MeshBasicMaterial({ map: lakeTex, toneMapped: false })));
   lake.position.set(v.lake.x, lakeAt + 0.7, v.lake.y);
   scene.add(lakeRim, lake);
   // the cone: rugged dark rock, flat-shaded, its slopes rough
@@ -182,7 +183,7 @@ export function buildVolcano(scene: THREE.Scene, grid: Grid, circuit: Circuit): 
   const craterTex = lava.clone();
   craterTex.needsUpdate = true;
   craterTex.repeat.set(4, 4);
-  const crater = new THREE.Mesh(new THREE.CircleGeometry(VOLCANO.crater - 4, 18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: craterTex, toneMapped: false }));
+  const crater = new THREE.Mesh(new THREE.CircleGeometry(VOLCANO.crater - 4, 18).rotateX(-Math.PI / 2), glows(new THREE.MeshBasicMaterial({ map: craterTex, toneMapped: false })));
   crater.position.set(v.cone.x, top - 10, v.cone.y);
   scene.add(crater);
   // lava streaming down its face toward the circuit (its south side, the camera's), from the rim to its foot

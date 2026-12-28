@@ -20,8 +20,9 @@ import { buildMonsterTrucks } from './monsterTrucks';
 import { buildPlanes, type PlaneRun } from './planes';
 import { buildCoast } from './coast';
 import { buildVolcano } from './volcano';
-import { buildNeonCity } from './neonCity';
-import { buildStreetLights, nightLook, nightSky } from './night';
+import type { Air } from '../engine/render/volumetricFog';
+import { buildNeonCity, paintCityGlow } from './neonCity';
+import { buildStreetLights, nightLook, nightSky, paintFloodlight } from './night';
 import { buildCowStatue, statueOf } from './cowStatue';
 import { buildCrowds } from './crowd3d';
 import { GARAGE_ACROSS, PIT } from './pits';
@@ -57,6 +58,8 @@ export interface CircuitScene extends Daylight {
   stepScenery(dt: number, cars: PetalCar[], focus: { x: number; y: number; vx?: number; vy?: number }): void;
   /** Give the pits' garages and stands the colours of the teams `racing`, in their boxes' order. */
   setPitTeams(racing: Team[]): void;
+  /** the air over it, for the volumetric fog: hazier in the wet */
+  air: Air;
   /** raced at night (layout.night): the glow turned up */
   night: boolean;
   /** the planes flying over (a circuit with an airport next door: layout.airport) */
@@ -856,15 +859,44 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   light.setSky(skyFor(weather.sky));
   const { width: W, height: H, grid, track } = circuit;
 
+  // the air over it: a light haze on a dry day (dust over the sand, breath-white over snow), mist in the wet, and at
+  // night the floodlights' light hanging in it
+  const { desert, dirt, snow } = circuit.layout;
+  const HAZE = { dry: desert || dirt ? 0.055 : snow ? 0.05 : 0.032, wet: 0.17, night: 0.12 };
+  const air: Air = { thick: 0, color: new THREE.Color(), sun: new THREE.Color(), toSun: new THREE.Vector3() };
+  let airWet = 0;
+  const setAir = (sky: SkyState) => {
+    const dry = night ? HAZE.night : HAZE.dry;
+    air.thick = dry + (HAZE.wet - dry) * airWet;
+    air.color.setHex(sky.background).lerp(new THREE.Color(sky.sky), night ? 0.15 : 0.5);
+    if ((desert || dirt) && !night) air.color.lerp(new THREE.Color(0xe8c890), 0.55 * (1 - airWet));
+    air.color.multiplyScalar(night ? 0.12 : 0.8);
+    air.sun.setHex(sky.key).multiplyScalar(night ? 0.01 : 0.13 * sky.keyIntensity);
+    air.toSun.copy(sky.keyOffset as THREE.Vector3).normalize();
+  };
+  let skyNow = skyFor(weather.sky);
+  setAir(skyNow);
+
   const geo = new THREE.PlaneGeometry(W * T, H * T, W, H).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, grid.heights![i]);
   geo.computeVertexNormals();
   const tint = new THREE.Color(weather.groundTint);
   const painted = paint(circuit);
-  const groundMap = pixelTexture(painted);
   // (relief from the same noise: a normal map for the sun to rake across, and a roughness map, the road shiny in patches when wet)
-  const relief = groundRelief(painted);
+  const relief = groundRelief(painted, night ? 0.6 : undefined);
+  // (the floodlights' pools of light, and the city's neon on the streets by it: only light, so painted once the relief's been read off the ground)
+  const flood = night ? paintFloodlight(painted.getContext('2d')!, circuit) : undefined;
+  if (flood) {
+    const map = new THREE.CanvasTexture(flood.picture);
+    // (read by the map's own px, its top row first)
+    map.flipY = false;
+    map.generateMipmaps = false;
+    map.minFilter = map.magFilter = THREE.LinearFilter;
+    air.lamps = { map, size: new THREE.Vector2(W * T, H * T), strength: 0.5 };
+  }
+  if (circuit.layout.neon) paintCityGlow(painted.getContext('2d')!, circuit);
+  const groundMap = pixelTexture(painted);
   const smooth = (c: HTMLCanvasElement, srgb = false) => {
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -902,9 +934,12 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   // (a street circuit: steel barriers, grey with red and white bands, in place of tyre stacks)
   // (on dirt, hay bales instead: two straws)
   const dirtTrack = !!circuit.layout.dirt;
-  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : '#d8323c');
-  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : '#f4f4f8');
+  // (at night the bands no brighter than the steel by them, near enough: under the lamps, white would dazzle)
+  const red = new THREE.Color(dirtTrack ? DIRT.bale[0] : night ? '#e03a46' : '#d8323c');
+  const white = new THREE.Color(dirtTrack ? DIRT.bale[1] : night ? '#ffffff' : '#f4f4f8');
   const steel = new THREE.Color(night ? nightLook().barrier : '#b8bcc6');
+  // (at night each in the light the floodlights throw on it)
+  const floodlit = (c: THREE.Color, i: number, j: number) => (flood ? c.clone().multiply(new THREE.Color().setRGB(...flood.at((i + 0.5) * T, (j + 0.5) * T), THREE.SRGBColorSpace)) : c);
   // (a stack of tyres: eight sides, open at the bottom, which no one sees; chunked, so only those in view are drawn)
   const tyreShape = street ? new THREE.BoxGeometry(T, 9, T) : new THREE.CylinderGeometry(7, 7, 7, 8, 1, false);
   tyreShape.clearGroups();
@@ -917,7 +952,7 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
         const h = groundAt(grid, (i + 0.5) * T, (j + 0.5) * T).h;
         return {
           matrix: new THREE.Matrix4().makeTranslation((i + 0.5) * T, h + (street ? 4.5 : 3.5), (j + 0.5) * T),
-          color: street ? ((i + j) % 6 === 0 ? red : (i + j) % 6 === 3 ? white : steel) : (i + j) % 2 === 0 ? red : white,
+          color: floodlit(street ? ((i + j) % 6 === 0 ? red : (i + j) % 6 === 3 ? white : steel) : (i + j) % 2 === 0 ? red : white, i, j),
         };
       }),
     ),
@@ -945,7 +980,8 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   }
   // the pits: the garages, a row behind the pit lane, one open front facing each box, and the wall between the lane and
   // the track with the teams' stands on it, all one mesh (venue3d.ts)
-  const built = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // (at night dimmed a little: their white roofs would dazzle by the road)
+  const built = new THREE.MeshLambertMaterial({ vertexColors: true, color: night ? 0xa8a6ba : 0xffffff });
   const spots = garageSpots(circuit);
   /** the teams at the boxes: the race's own first, then others to fill them */
   let atBoxes: Team[] = TEAMS.slice(0, spots.length);
@@ -1067,7 +1103,12 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
   return {
     scene,
     ...light,
-    setSky: (sky) => light.setSky(skyFor(sky)),
+    setSky: (sky) => {
+      skyNow = skyFor(sky);
+      light.setSky(skyNow);
+      setAir(skyNow);
+    },
+    air,
     night,
     minimap,
     animate: (t) => {
@@ -1106,7 +1147,8 @@ export function createCircuitScene(circuit: Circuit, weather: Weather = DRY): Ci
     setGroundTint: (t, wetness = 0) => {
       groundMaterial.color.setHex(t);
       // (a wet road is shinier: its roughness map's patches turn glossy as the wetness rises, 0 dry … 2 wet)
-      groundWet.value = Math.min(1, wetness / 2);
+      groundWet.value = airWet = Math.min(1, wetness / 2);
+      setAir(skyNow);
       (outer.material as THREE.MeshLambertMaterial).color.copy(outerColor).multiply(new THREE.Color(t));
     },
   };

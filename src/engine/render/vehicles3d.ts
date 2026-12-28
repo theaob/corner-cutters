@@ -6,6 +6,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { carClass, type CarClassId } from '../driving';
 import { mergedByMaterial } from './merge';
 import { lightsTexture } from './textures';
+import { glows } from './glow';
+import { addRim } from './rim';
 
 const lambert = (extra: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial(extra);
 
@@ -153,7 +155,7 @@ function helmetBall(colour: string | undefined, paint: (c: THREE.ColorRepresenta
     colour === 'gold'
       ? new THREE.MeshPhongMaterial({ color: 0xf5b82e, specular: 0xfff4c8, shininess: 90, emissive: 0x4a3000 })
       : colour === 'led'
-        ? new THREE.MeshBasicMaterial({ map: lightsTexture(), toneMapped: false })
+        ? glows(new THREE.MeshBasicMaterial({ map: lightsTexture(), toneMapped: false }), 0.6)
         : paint(colour ?? '#e8e8ee');
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(1.7, 12, 10), material);
   // (the LED one's lights swirl, as the Neon City's sphere)
@@ -294,6 +296,7 @@ function paintMaterial(params: THREE.MeshStandardMaterialParameters): THREE.Mesh
  */
 function addGrime(m: THREE.MeshStandardMaterial, dirt: { value: number }): void {
   m.onBeforeCompile = (shader) => {
+    addRim(shader);
     shader.uniforms.uDirt = dirt;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGrimePos;')
@@ -512,7 +515,7 @@ export function createCarMesh(id: CarClassId, livery?: string | Partial<CarLook>
   }
 
   // the rain light: a red lamp at the back, under the rear wing (unlit, so it glows; the bloom picks it up)
-  const rainLight = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2, 1), new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false }));
+  const rainLight = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2, 1), glows(new THREE.MeshBasicMaterial({ color: 0xff2a2a, toneMapped: false })));
   rainLight.position.set(0, 4.2, L / 2 - 0.2);
   rainLight.visible = false;
   car.add(rainLight);

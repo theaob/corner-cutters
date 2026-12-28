@@ -2,6 +2,7 @@
 // the F1 circuit.
 
 import * as THREE from 'three';
+import { setRim } from './rim';
 
 /** What the sky looks like at one moment. */
 export interface SkyState {
@@ -56,6 +57,7 @@ export function addDaylight(scene: THREE.Scene): Daylight {
       hemi.intensity = sky.ambient;
       sun.color.setHex(sky.key);
       sun.intensity = sky.keyIntensity;
+      setRim(sky.sky, sky.keyIntensity, sky.moon);
       offset.set(sky.keyOffset.x, sky.keyOffset.y, sky.keyOffset.z);
     },
     setShadowMapSize: (size) => {
