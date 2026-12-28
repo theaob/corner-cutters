@@ -125,6 +125,7 @@ export function settingsRows(): Record<SettingsSection, SettingsRow[]> {
   const GRAPHICS_ABOUT: Record<GraphicsSetting, { name: string; about: string }> = {
     auto: { name: 'AUTO', about: 'steps down by itself if the phone struggles' },
     high: { name: 'HIGH', about: 'the best picture, however the phone copes' },
+    medium: { name: 'MEDIUM', about: 'fog and soft shadows, without the glow: lighter on the phone' },
     low: { name: 'LOW', about: 'a plainer picture, smoother on an older phone' },
     saver: { name: 'BATTERY SAVER', about: 'a plainer picture at 30 frames a second, for a hot or low phone' },
   };
