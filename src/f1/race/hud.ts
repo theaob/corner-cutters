@@ -109,12 +109,12 @@ export function createHud(team: Team, difficulty: Difficulty, circuit: { width: 
   });
   const pauseTitle = document.createElement('div');
   pauseTitle.textContent = t('PAUSED');
-  style(pauseTitle, { font: 'calc(22px * var(--ts, 1)) Silkscreen, monospace', color: '#f2c14e', textShadow: '0 2px 0 #1b1b26', marginBottom: '6px' });
+  style(pauseTitle, { font: 'calc(22px * var(--ts, 1)) Silkscreen, monospace', color: '#f2c14e', letterSpacing: '3px', textShadow: '0 2px 0 #000, 0 0 18px rgba(242,193,78,.3)', marginBottom: '6px' });
   const pauseButton = (label: string, action: () => void) => {
     const b = document.createElement('button');
     b.textContent = t(label);
     style(b, {
-      width: '60%', padding: '10px 0', borderRadius: '10px', border: '1px solid #3a3858', background: '#25233a',
+      width: '60%', padding: '10px 0', borderRadius: '10px', border: '1px solid #3a3858', background: 'linear-gradient(180deg,#2f2d49 0%,#25233a 55%,#1d1c2f 100%)',
       color: '#f4f2fa', font: 'calc(14px * var(--ts, 1)) Silkscreen, monospace', cursor: 'pointer', touchAction: 'none',
     });
     // on the press's release, not 'click' (in a cross-origin frame on a phone a tap's click can go astray)

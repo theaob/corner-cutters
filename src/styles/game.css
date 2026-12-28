@@ -1273,6 +1273,58 @@ html:not(.reduce-motion) .circuit-menu .menu-tiles .menu-tile:nth-child(3) { ani
 html:not(.reduce-motion) .circuit-menu .menu-tiles .menu-tile:nth-child(4) { animation-delay: 0.12s; }
 html:not(.reduce-motion) .circuit-menu .menu-tiles .menu-tile:nth-child(5) { animation-delay: 0.16s; }
 html:not(.reduce-motion) .circuit-menu .menu-utility .menu-tile { animation-delay: 0.2s; }
+/* the other menu screens (Championship, Daily, Shop, Settings, Trophies): the same lit buttons, glowing headings,
+   calmer rows and panels */
+.circuit-menu .menu-button {
+  background: linear-gradient(180deg, #2f2d49 0%, var(--key) 55%, #1d1c2f 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 0.12s ease-out, border-color 0.12s, box-shadow 0.12s;
+}
+.circuit-menu .menu-button:active {
+  transform: scale(0.97);
+}
+.circuit-menu .menu-button.focused {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 0 0 1px var(--accent-b), 0 0 14px rgba(95, 224, 208, 0.22);
+}
+.circuit-menu h2 {
+  letter-spacing: 2px;
+  text-shadow: 0 2px 0 #000, 0 0 14px rgba(242, 193, 78, 0.25);
+}
+/* (the settings rows: a faint panel each, solid edge, a glow when focused) */
+.circuit-menu .option-row {
+  border-style: solid;
+  border-radius: 10px;
+  background: rgba(37, 35, 58, 0.55);
+  opacity: 0.85;
+  transition: border-color 0.12s, box-shadow 0.12s, opacity 0.12s;
+}
+.circuit-menu .option-row.focused {
+  opacity: 1;
+  background: rgba(47, 45, 73, 0.8);
+  box-shadow: 0 0 0 1px var(--accent-b), 0 0 14px rgba(95, 224, 208, 0.2);
+}
+/* (the trophy cabinet: a lit panel, achievements a size larger to read, earned ones glow gold) */
+.circuit-menu .cabinet {
+  background: linear-gradient(180deg, #2b2945 0%, var(--key) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+.circuit-menu .cabinet .achievement span {
+  font-size: calc(8px * var(--ts, 1));
+}
+.circuit-menu .cabinet .achievement.got b,
+.circuit-menu .cabinet .achievement.got strong {
+  text-shadow: 0 0 8px rgba(242, 193, 78, 0.45);
+}
+.circuit-menu .cabinet-tabs .cabinet-tab.selected {
+  box-shadow: 0 0 0 1px var(--accent-b), 0 0 12px rgba(95, 224, 208, 0.22);
+}
+/* (the pause screen: the title glows, its buttons press in) */
+.pause-screen button {
+  transition: transform 0.12s ease-out;
+}
+.pause-screen button:active {
+  transform: scale(0.97);
+}
 .desktop .circuit-menu {
   padding: 24px max(24px, calc(50% - 220px));
 }
