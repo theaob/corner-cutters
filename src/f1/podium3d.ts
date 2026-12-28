@@ -49,7 +49,9 @@ const STAND = 5.6;
 const BOARD_Z = 17;
 const WALL = { z: -24, w: 112, h: 40 };
 /** the camera: s on third, s across to the winner; the shots (half the width and height to show, round what); its rise (°) */
-const SHOT = { hold: 1.4, sweep: 2.2, rise: 10 };
+const SHOT = { hold: 1.4, sweep: 2.2, rise: 10, drift: 7, push: 0.14 };
+/** s: the cork's slow motion after the pop (and how slow: the share of real time) */
+const SLOMO = { len: 0.7, rate: 0.3 };
 const CLOSE = { x: PARC_X[2], y: 9, halfW: 20, halfH: 14 };
 const WIDE = { x: 0, y: 15, halfW: 40, halfH: 30 };
 
@@ -304,7 +306,7 @@ export function createCeremony(title = ''): Ceremony {
   const spray = makePoints(DROPS + FOAM * 3, 2.2, [0xfff1a8, 0xf2d36b, 0xffffff, 0xfff8dc]);
   const confetti = makePoints(CONFETTI, 1.8, [0xd8323c, 0x3d7fc4, 0xf2c14e, 0x5fe0d0, 0xff5fb8, 0xf4f4f8]);
   const FIREWORK_COLORS = [0xff4fd8, 0xf2c14e, 0x5fe0d0, 0xd8323c, 0xf4f4f8];
-  const bursts = Array.from({ length: BURSTS }, (_, n) => ({ pool: makePoints(SPARKS, 2.4, [FIREWORK_COLORS[n % FIREWORK_COLORS.length]]), age: 9 }));
+  const bursts = Array.from({ length: BURSTS }, (_, n) => ({ pool: makePoints(SPARKS, 2.4, [FIREWORK_COLORS[n % FIREWORK_COLORS.length]]), age: 9, rise: 0, top: 0, fired: true, at: new THREE.Vector3() }));
   /** Send drop `i` of `p` from `at` at `v`. */
   const launch = (p: Pool, at: THREE.Vector3, vx: number, vy: number, vz: number) => {
     const i = p.next;
@@ -395,7 +397,10 @@ export function createCeremony(title = ''): Ceremony {
       }
       // (from the top)
       for (const p of [spray, confetti, ...bursts.map((b) => b.pool)]) park(p);
-      for (const b of bursts) b.age = 9;
+      for (const b of bursts) {
+        b.age = 9;
+        b.rise = 0;
+      }
       for (const d of drivers) d.cork.position.y = -999;
       lastT = -1;
       confettiDue = fireworkDue = 0;
@@ -404,30 +409,43 @@ export function createCeremony(title = ''): Ceremony {
     update(t, dt) {
       const b = CEREMONY;
       const popAt = b.spray + b.pop;
+      // (the cork's moment in slow motion: the foam and the cork hang in the air)
+      const sim = t >= popAt && t < popAt + SLOMO.len ? dt * SLOMO.rate : dt;
       const pop = lastT < popAt && t >= popAt;
       let firework = false;
       drivers.forEach((d, k) => {
         if (!d.figure.visible) return;
-        // climbing up onto the car (one after the other), then standing; the winner hopping from the trophy on
-        const climb = smooth((t - k * 0.2) / 0.6);
-        let y = STAND - (1 - climb) * 5;
-        if (k === 0 && t > b.trophy) y += Math.abs(Math.sin((t - b.trophy) * 6)) * 1.8;
-        d.figure.position.set(PARC_X[k], y, 2.5);
-        // both arms up at the trophy; from the champagne, the bottle's arm out at the one they're spraying
+        // jumping up onto the car from beside it (one after the other, a hop and a squash as they land), then standing,
+        // breathing; the winner hopping from the trophy on, the others bouncing on the spot
+        const climbK = Math.min(1, Math.max(0, (t - k * 0.2) / 0.7));
+        const climb = smooth(climbK);
+        const landed = Math.max(0, 1 - Math.abs(t - k * 0.2 - 0.7) * 6);
+        let y = STAND - (1 - climb) * 5 + Math.sin(climbK * Math.PI) * 2.6;
+        if (climbK >= 1) y += Math.sin(t * 3 + k * 2) * 0.1;
+        if (t > b.trophy) y += k === 0 ? Math.abs(Math.sin((t - b.trophy) * 6)) * 1.8 : Math.abs(Math.sin((t - b.trophy) * 5 + k)) * 0.7;
+        d.figure.position.set(PARC_X[k], y, 2.5 + (1 - climb) * 7);
+        d.figure.scale.set(1 + landed * 0.06, 1 - landed * 0.08, 1 + landed * 0.06);
+        // both arms up at the trophy (pumping it); from the champagne, the bottle's arm out at the one they're spraying
         const up = smooth((t - b.trophy) * 4);
         const out = t > b.spray;
+        // (shaking the bottle before the cork goes: the arm and the bottle judder, then the recoil)
+        const shake = t > b.spray && t < popAt ? Math.sin(t * 55 + k) : 0;
+        const recoil = t >= popAt ? Math.max(0, 1 - (t - popAt) * 2.5) : 0;
         // (an arm's turned toward its own side: + for the +x arm)
-        d.lifts.rotation.z = -d.side * up * 2.8;
-        d.sprays.rotation.z = d.side * (out ? (k === 0 ? 2.3 + Math.sin(t * 2.2) * 0.3 : 1.7) : up * 2.6 + Math.sin(t * 6 + k) * 0.2 * up);
-        // (second and third turn a touch toward the winner)
-        d.figure.rotation.y = out && k > 0 ? (k === 1 ? 0.35 : -0.35) : 0;
+        d.lifts.rotation.z = -d.side * up * (2.8 + (out ? 0 : Math.sin(t * 7 + k) * 0.18));
+        d.sprays.rotation.z = d.side * (out ? (k === 0 ? 2.3 + Math.sin(t * 2.2) * 0.3 : 1.7) + shake * 0.12 : up * 2.6 + Math.sin(t * 6 + k) * 0.2 * up);
+        // (second and third turn toward the winner; everyone sways, and rocks back at the pop)
+        const turn = smooth((t - b.spray) * 2.5) * 0.35;
+        d.figure.rotation.y = k > 0 ? (k === 1 ? turn : -turn) : 0;
+        d.figure.rotation.x = -recoil * 0.22 + (out ? 0.06 : 0);
+        d.figure.rotation.z = out ? Math.sin(t * 2.4 + k * 2) * 0.07 : Math.sin(t * 5 + k) * 0.03 * up;
         d.figure.updateMatrixWorld(true);
         // the trophy in the lifted hand, upright; the bottle in the other, its neck toward the one being sprayed
         d.trophy.visible = t > b.trophy;
         d.trophy.position.copy(handOf(d.lifts)).y += 0.4;
         d.bottle.visible = out;
         d.bottle.position.copy(handOf(d.sprays)).y += 1;
-        d.bottle.rotation.z = -aim(k, t) * 0.7;
+        d.bottle.rotation.z = -aim(k, t) * 0.7 + (t > b.spray && t < popAt ? Math.sin(t * 55 + k) * 0.12 : 0);
         const neck = new THREE.Vector3(0, 2.7, 0).applyEuler(d.bottle.rotation).add(d.bottle.position);
         // the pop: the cork flies, the foam bursts out
         if (pop) {
@@ -440,9 +458,9 @@ export function createCeremony(title = ''): Ceremony {
           }
         }
         if (d.cork.position.y > -500) {
-          d.corkVel.y -= 60 * dt;
-          d.cork.position.addScaledVector(d.corkVel, dt);
-          d.cork.rotation.x += dt * 14;
+          d.corkVel.y -= 60 * sim;
+          d.cork.position.addScaledVector(d.corkVel, sim);
+          d.cork.rotation.x += sim * 14;
           if (d.cork.position.y < 0) d.cork.position.y = -999;
         }
         // the jets: from the pop to the end
@@ -452,7 +470,7 @@ export function createCeremony(title = ''): Ceremony {
           for (let j = 0; j < n; j++) launch(spray, neck, dir * (24 + rnd() * 10) + (rnd() - 0.5) * 6, 20 + rnd() * 12, 5 + (rnd() - 0.5) * 8);
         }
       });
-      fly(spray, dt, 50);
+      fly(spray, sim, 50);
       // confetti: from the trophy on, falling from above, swaying
       if (t > b.trophy && t < b.len) {
         confettiDue += dt * 150;
@@ -462,28 +480,48 @@ export function createCeremony(title = ''): Ceremony {
         }
       }
       fly(confetti, dt, 6, 1.5, 12, 4, t);
-      // fireworks: from the champagne on, a burst over the wall every so often
+      // fireworks: from the champagne on, a rocket climbs over the wall (a trail of sparks behind it) and bursts, and
+      // the sparks fall as they fade
       if (t > b.spray && t < b.len) {
         fireworkDue -= dt;
         if (fireworkDue <= 0) {
-          fireworkDue = 0.6 + rnd() * 0.6;
+          fireworkDue = 0.5 + rnd() * 0.5;
           const burst = bursts.reduce((a, c) => (c.age > a.age ? c : a));
-          burst.age = 0;
-          park(burst.pool);
-          const at = new THREE.Vector3((rnd() - 0.5) * 100, 54 + rnd() * 22, WALL.z - 20);
-          for (let j = 0; j < SPARKS; j++) {
-            const a = rnd() * Math.PI * 2;
-            const e = rnd() * Math.PI - Math.PI / 2;
-            const s = 22 + rnd() * 8;
-            launch(burst.pool, at, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s);
+          if (burst.age >= 1.6) {
+            burst.age = 0;
+            park(burst.pool);
+            burst.rise = 0.55;
+            burst.at.set((rnd() - 0.5) * 100, 0, WALL.z - 20);
+            burst.top = 54 + rnd() * 22;
+            burst.fired = false;
           }
-          firework = true;
         }
       }
       for (const burst of bursts) {
+        if (burst.rise > 0) {
+          // (the rocket, sparking as it goes)
+          burst.rise -= dt;
+          burst.at.y = burst.top * (1 - Math.max(0, burst.rise) / 0.55);
+          launch(burst.pool, burst.at, (rnd() - 0.5) * 4, -4, (rnd() - 0.5) * 4);
+          fly(burst.pool, dt, 30);
+          burst.pool.material.opacity = 1;
+          if (burst.rise <= 0 && !burst.fired) {
+            burst.fired = true;
+            burst.age = 0;
+            park(burst.pool);
+            for (let j = 0; j < SPARKS; j++) {
+              const a = rnd() * Math.PI * 2;
+              const e = rnd() * Math.PI - Math.PI / 2;
+              const s = 18 + rnd() * 12;
+              launch(burst.pool, burst.at, Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s);
+            }
+            firework = true;
+          }
+          continue;
+        }
         burst.age += dt;
         burst.pool.material.opacity = Math.max(0, 1 - burst.age / 1.6);
-        if (burst.age < 1.6) fly(burst.pool, dt, 14);
+        if (burst.age < 1.6) fly(burst.pool, dt, 14, 1.2);
         else if (burst.pool.pos.getY(0) > -500) park(burst.pool);
       }
       lastT = t;
@@ -499,7 +537,12 @@ export function createCeremony(title = ''): Ceremony {
       const d = Math.max(halfH / tanV, halfW / (tanV * aspect));
       const rise = THREE.MathUtils.degToRad(SHOT.rise);
       const at = new THREE.Vector3(mix(CLOSE.x, WIDE.x), mix(CLOSE.y, WIDE.y), 2);
-      return { eye: at.clone().add(new THREE.Vector3(0, Math.sin(rise) * d, Math.cos(rise) * d)), at };
+      // a slow drift across the front as it plays (settling dead centre by the end), and a push in at the cork's pop
+      const left = 1 - smooth(t / CEREMONY.len);
+      const popK = t - (CEREMONY.spray + CEREMONY.pop);
+      const push = popK < 0 ? 0 : smooth(popK / 0.4) * (1 - smooth((popK - 0.8) / 1.4));
+      const dist = d * (1 - SHOT.push * push);
+      return { eye: at.clone().add(new THREE.Vector3(Math.sin(t * 0.6) * SHOT.drift * left * (0.3 + 0.7 * k), Math.sin(rise) * dist, Math.cos(rise) * dist)), at };
     },
     plate: (k) => new THREE.Vector3(PARC_X[k], 1.2, BOARD_Z + 1),
   };
