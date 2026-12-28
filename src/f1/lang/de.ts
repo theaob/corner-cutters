@@ -609,6 +609,7 @@ export const de: Language = {
   '{store} ISN’T AVAILABLE HERE': '{store} IST HIER NICHT VERFÜGBAR',
   '{store} ISN’T AVAILABLE HERE ({reason})': '{store} IST HIER NICHT VERFÜGBAR ({reason})',
   'GRAPHICS': 'GRAFIK',
+  'fog and soft shadows, without the glow: lighter on the phone': 'Nebel und weiche Schatten, ohne Glühen: schont das Handy',
   'BATTERY SAVER': 'AKKUSPAREN',
   'steps down by itself if the phone struggles': 'schaltet von selbst herunter, wenn das Handy kämpft',
   'the best picture, however the phone copes': 'das beste Bild, egal wie das Handy zurechtkommt',

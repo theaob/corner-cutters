@@ -611,6 +611,7 @@ export const tr: Language = {
   '{store} ISN’T AVAILABLE HERE': '{store} BURADA KULLANILAMIYOR',
   '{store} ISN’T AVAILABLE HERE ({reason})': '{store} BURADA KULLANILAMIYOR ({reason})',
   'GRAPHICS': 'GRAFİK',
+  'fog and soft shadows, without the glow: lighter on the phone': 'sis ve yumuşak gölgeler, parlama yok: telefonu daha az yorar',
   'BATTERY SAVER': 'PİL TASARRUFU',
   'steps down by itself if the phone struggles': 'telefon zorlanırsa kendiliğinden düşürür',
   'the best picture, however the phone copes': 'telefon nasıl başa çıkarsa çıksın en iyi görüntü',
