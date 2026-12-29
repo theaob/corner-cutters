@@ -534,8 +534,8 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     before = undefined;
     hudState.flashUntil = 0;
     ceremonyView.setDrivers(podium.top.map((i) => ({
-      body: looks[i].team.body, trim: looks[i].team.trim, car: createCarMesh('f1', looks[i].livery, !!circuit.layout.dirt), name: looks[i].name, you: i === you,
-    })));
+      body: looks[i].team.body, trim: looks[i].team.trim, name: looks[i].name, you: i === you,
+    })), world.night);
   };
 
   /**
@@ -2363,7 +2363,7 @@ export const raceOn = (layout: CircuitLayout, onQuit: () => void, options: RaceO
     // (still while paused; as the replay plays it goes on round the camera, with no car about to kick it or be hit,
     // so a plane in the air and the finale's fireworks don't hang there)
     if (!paused) {
-      world.stepScenery(dt, replay ? [] : race.entrants.map((e) => e.car), replay ? { x: focus.x, y: focus.z } : race.entrants[you].car);
+      world.stepScenery(dt, replay ? [] : podium ? [{ x: ceremony.group.position.x, y: ceremony.group.position.z, vx: 0, vy: 0, z: 0 }] : race.entrants.map((e) => e.car), replay ? { x: focus.x, y: focus.z } : race.entrants[you].car);
       // (the gopher hit, near enough to see: boing)
       if (world.gopher && world.gopher.hits > gopherHits) sounds.boing();
       gopherHits = world.gopher?.hits ?? 0;
